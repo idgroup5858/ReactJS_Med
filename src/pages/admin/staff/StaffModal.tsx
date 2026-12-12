@@ -1,0 +1,260 @@
+import { Eye, EyeOff, Save, UserCog } from 'lucide-react'
+import { useState } from 'react'
+import { renewToken, withTokenRenewal } from '@/app/session'
+import { Button } from '@/components/ui/Button'
+import { Field } from '@/components/ui/Field'
+import { Modal } from '@/components/ui/Modal'
+import { cleanPercents, saveStaff } from '@/data/actions'
+import { uid, useDb } from '@/data/db'
+import { categoryReferralPercent, SHARE_ROLES } from '@/domain/clinic'
+import { nowISO } from '@/domain/dates'
+import { fmtMoney } from '@/domain/format'
+import { roleLabel, ROLES } from '@/domain/labels'
+import type { Role, Staff } from '@/domain/types'
+import { useLoc, useTr } from '@/i18n'
+import { StaffPhotoField } from '@/components/domain/StaffPhoto'
+import { SpecialtyPicker } from './SpecialtyPicker'
+import { useBusy } from '@/lib/action'
+import { toast } from '@/lib/swal'
+import { parsePercentDraft, toPercentDraft, type PercentDraft } from '../shared/percentDraft'
+import { ReferralPercentsGrid } from '../shared/ReferralPercentsGrid'
+
+interface Form {
+  fullName: string
+  role: Role
+  login: string
+  /** yangi parol (brauzer eski parolni bilmaydi): yangi xodimga majburiy, tahrirda bo'sh — o'zgarmaydi */
+  password: string
+  phone: string
+  specialtyId?: string
+  cabinet: string
+  /** tabel raqami (FaceID terminali) — faqat raqam, bo'sh — yo'q */
+  employeeNo: string
+  consultPrice: string
+  sharePercent: string
+  /** yo'llanma ulushi — toifa bo'yicha (bo'sh — standart) */
+  referral: PercentDraft
+  active: boolean
+  photo?: string
+}
+
+const WITH_SPECIALTY: Role[] = ['doctor', 'diagnostics', 'physio', 'lab', 'admin']
+
+/** Xodim qo'shish / tahrirlash. O'zini nofaol qila olmaydi va admin rolini olib tashlay olmaydi. */
+export function StaffModal({ open, onClose, staff, meId, defaultRole }: { open: boolean; onClose: () => void; staff?: Staff; meId: string; defaultRole?: Role }) {
+  const tr = useTr()
+  const loc = useLoc()
+  const db = useDb()
+  const isSelf = staff?.id === meId
+  const [showPass, setShowPass] = useState(!staff)
+  const [tried, setTried] = useState(false)
+  const [busy, run] = useBusy()
+  const [form, setForm] = useState<Form>(() => ({
+    fullName: staff?.fullName ?? '',
+    role: staff?.role ?? defaultRole ?? 'doctor',
+    login: staff?.login ?? '',
+    password: '',
+    phone: staff?.phone ?? '+998 ',
+    specialtyId: staff?.specialtyId,
+    cabinet: staff?.cabinet ?? '',
+    employeeNo: staff?.employeeNo != null ? String(staff.employeeNo) : '',
+    consultPrice: staff?.consultPrice != null ? String(staff.consultPrice) : '',
+    sharePercent: staff?.sharePercent != null ? String(staff.sharePercent) : '',
+    referral: toPercentDraft(staff?.referralPercents),
+    active: staff?.active ?? true,
+    photo: staff?.photo,
+  }))
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
+
+  const login = form.login.trim().toLowerCase()
+  const loginTaken = !!login && db.staff.some((s) => s.id !== staff?.id && s.login.toLowerCase() === login)
+  const pctNum = (s: string) => (s.trim() === '' ? undefined : Number(s.replace(',', '.')))
+  const badPct = (n: number | undefined) => n !== undefined && (!Number.isFinite(n) || n < 0 || n > 100)
+  const shareNum = pctNum(form.sharePercent)
+  const referral = parsePercentDraft(form.role === 'doctor' ? form.referral : {})
+  const employeeNo = form.employeeNo === '' ? undefined : Number(form.employeeNo)
+  const employeeNoOwner = employeeNo === undefined ? undefined : db.staff.find((s) => s.id !== staff?.id && s.employeeNo === employeeNo)
+  const errors = {
+    fullName: form.fullName.trim().split(/\s+/).length < 2 ? tr('Familiya va ismini kiriting', 'Введите фамилию и имя') : undefined,
+    login: !login
+      ? tr('Login kiriting', 'Введите логин')
+      : !/^[a-z0-9._-]{3,}$/.test(login)
+        ? tr('Kamida 3 belgi: lotin harf, raqam, . _ -', 'Минимум 3 символа: латиница, цифры, . _ -')
+        : loginTaken
+          ? tr('Bu login band', 'Логин занят')
+          : undefined,
+    // yangi xodimga — majburiy; tahrirda bo'sh qoldirilsa parol o'zgarmaydi
+    password: (!staff || form.password) && form.password.length < 4 ? tr('Kamida 4 belgi', 'Минимум 4 символа') : undefined,
+    sharePercent: badPct(shareNum) ? tr("0–100 oralig'ida", 'От 0 до 100') : undefined,
+    referral: referral.bad.length ? tr("Foiz 0–100 oralig'ida bo'lsin", 'Процент — от 0 до 100') : undefined,
+    employeeNo:
+      employeeNo !== undefined && (employeeNo < 1 || employeeNo > 999_999_999)
+        ? tr('1 dan 999 999 999 gacha', 'От 1 до 999 999 999')
+        : employeeNoOwner
+          ? tr(`Bu raqam boshqa xodimda: ${employeeNoOwner.fullName}`, `Этот номер у другого сотрудника: ${employeeNoOwner.fullName}`)
+          : undefined,
+  }
+  const valid = Object.values(errors).every((e) => !e)
+  const err = (k: keyof typeof errors) => (tried ? errors[k] : undefined)
+
+  const isDoctor = form.role === 'doctor'
+  const shareDefault = SHARE_ROLES.includes(form.role)
+  const spec = WITH_SPECIALTY.includes(form.role) ? db.specialties.find((s) => s.id === form.specialtyId) : undefined
+
+  const save = () => {
+    setTried(true)
+    if (!valid) return
+    const price = Number(form.consultPrice.replace(/\D/g, ''))
+    const item: Staff = {
+      id: staff?.id ?? uid('u'),
+      fullName: form.fullName.trim().replace(/\s+/g, ' '),
+      role: isSelf ? staff.role : form.role,
+      login,
+      phone: form.phone.trim(),
+      active: isSelf ? true : form.active,
+      specialtyId: spec?.id,
+      specialty: spec ? { ...spec.name } : undefined,
+      cabinet: form.cabinet.trim() || undefined,
+      employeeNo,
+      consultPrice: isDoctor && form.consultPrice.replace(/\D/g, '') !== '' ? price : undefined,
+      sharePercent: shareNum,
+      referralPercents: cleanPercents(referral.percents),
+      photo: form.photo,
+      createdAt: staff?.createdAt ?? nowISO(),
+    }
+    // server xatosi (login band, o'zini nofaol qilish, oxirgi admin, ...) — oyna chiqadi, modal ochiq qoladi
+    void run(async () => {
+      const password = form.password || undefined
+      if (isSelf && password) {
+        // o'z paroli: server barcha eski tokenlarni bekor qiladi — shu tab yangi parol bilan qayta kiradi (sessiya
+        // uzilmaydi). Qayta kirib bo'lmasa (tarmoq) — keyingi so'rovda kirish sahifasiga o'tadi, yangi parol bilan kiriladi.
+        await withTokenRenewal(async () => {
+          await saveStaff({ ...item, password })
+          await renewToken(login, password).catch(() => undefined)
+        })
+      } else await saveStaff({ ...item, password })
+      toast(staff ? tr('Xodim saqlandi', 'Сотрудник сохранён') : tr("Xodim qo'shildi", 'Сотрудник добавлен'))
+      onClose()
+    })
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="lg"
+      icon={UserCog}
+      title={staff ? tr('Xodimni tahrirlash', 'Редактирование сотрудника') : tr('Yangi xodim', 'Новый сотрудник')}
+      subtitle={staff ? staff.fullName : tr("Login va parol bilan tizimga kiradi", 'Входит в систему по логину и паролю')}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {tr('Bekor qilish', 'Отмена')}
+          </Button>
+          <Button variant="primary" icon={Save} loading={busy} onClick={save}>
+            {tr('Saqlash', 'Сохранить')}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field className="sm:col-span-2" label={tr('F.I.Sh.', 'Ф.И.О.')} required error={err('fullName')}>
+          <input className="input" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} placeholder={tr('Familiya Ism Otasining ismi', 'Фамилия Имя Отчество')} autoFocus={!staff} />
+        </Field>
+        <Field label={tr('Lavozim (rol)', 'Должность (роль)')} required hint={isSelf ? tr("O'z rolingizni o'zgartira olmaysiz", 'Нельзя изменить свою роль') : undefined}>
+          <select className="input" value={form.role} disabled={isSelf} onChange={(e) => set('role', e.target.value as Role)}>
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {roleLabel(tr, r)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={tr('Telefon', 'Телефон')}>
+          <input className="input" value={form.phone} onChange={(e) => set('phone', e.target.value)} inputMode="tel" />
+        </Field>
+        <Field label={tr('Login', 'Логин')} required error={err('login')}>
+          <input className="input" value={form.login} onChange={(e) => set('login', e.target.value.replace(/\s/g, ''))} autoComplete="off" />
+        </Field>
+        <Field label={tr('Parol', 'Пароль')} required={!staff} error={err('password')} hint={staff ? tr("Bo'sh qoldirilsa — o'zgarmaydi", 'Оставьте пустым — не изменится') : undefined}>
+          <div className="relative">
+            <input className="input pr-10" type={showPass ? 'text' : 'password'} value={form.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" />
+            <button
+              type="button"
+              onClick={() => setShowPass((v) => !v)}
+              className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 cursor-pointer place-items-center rounded-md text-slate-400 hover:bg-slate-100"
+              title={showPass ? tr('Yashirish', 'Скрыть') : tr("Ko'rsatish", 'Показать')}
+            >
+              {showPass ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          </div>
+        </Field>
+
+        {WITH_SPECIALTY.includes(form.role) && <SpecialtyPicker role={form.role} value={form.specialtyId} onChange={(id) => set('specialtyId', id)} />}
+        <Field label={tr('Kabinet', 'Кабинет')}>
+          <input className="input" value={form.cabinet} onChange={(e) => set('cabinet', e.target.value)} placeholder="101" />
+        </Field>
+        <Field
+          label={tr('Tabel raqami (FaceID)', 'Табельный номер (FaceID)')}
+          error={err('employeeNo')}
+          hint={
+            db.settings.faceIdRequired && form.role !== 'admin' && !form.employeeNo
+              ? tr("FaceID yoqilgan — raqamsiz xodim tizimga kira olmaydi", 'FaceID включён — без номера сотрудник не сможет войти')
+              : tr('Terminal va HR tizimidagi raqam bilan bir xil', 'Как в терминале и в системе HR')
+          }
+        >
+          <input className="input tabular-nums" inputMode="numeric" value={form.employeeNo} onChange={(e) => set('employeeNo', e.target.value.replace(/\D/g, '').slice(0, 9))} placeholder="17" />
+        </Field>
+        {isDoctor && (
+          <Field label={tr("Ko'rik narxi", 'Цена приёма')} hint={tr(`Bo'sh — standart (${fmtMoney(db.settings.defaultConsultPrice)} so'm)`, `Пусто — стандарт (${fmtMoney(db.settings.defaultConsultPrice)} сум)`)}>
+            <input className="input tabular-nums" inputMode="numeric" value={form.consultPrice} onChange={(e) => set('consultPrice', e.target.value.replace(/\D/g, ''))} />
+          </Field>
+        )}
+        <Field
+          label={isDoctor ? tr('Xizmat ulushi, %', 'Доля за услуги, %') : tr('Ulush, %', 'Доля, %')}
+          error={err('sharePercent')}
+          hint={
+            isDoctor
+              ? tr("Qabul, statsionar, bajargan. Bo'sh — standart", 'Приём, стационар, выполнение. Пусто — стандарт')
+              : shareDefault
+                ? tr("Bo'sh — standart foiz (Sozlamalar)", 'Пусто — стандартный процент (Настройки)')
+                : tr('Ixtiyoriy: faqat bajargan xizmatlaridan', 'Необязательно: только с выполненных услуг')
+          }
+        >
+          <input
+            className="input tabular-nums"
+            inputMode="decimal"
+            value={form.sharePercent}
+            onChange={(e) => set('sharePercent', e.target.value.replace(/[^\d.,]/g, ''))}
+            placeholder={shareDefault ? tr(`${db.settings.defaultSharePercent}% (standart)`, `${db.settings.defaultSharePercent}% (стандарт)`) : '0'}
+          />
+        </Field>
+        {isDoctor && (
+          <div className="sm:col-span-2">
+            <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="label mb-0">{tr("Yo'llanma ulushi — toifalar bo'yicha, %", 'Доля за направление — по категориям, %')}</span>
+              <span className="text-[11.5px] text-slate-400">{tr("Bo'sh — standart (kulrang raqam, Sozlamalardan)", 'Пусто — стандарт (серое число, из Настроек)')}</span>
+            </div>
+            <div className="rounded-xl border border-slate-200 p-2">
+              <ReferralPercentsGrid value={form.referral} onChange={(v) => set('referral', v)} standardOf={(c) => categoryReferralPercent(db, c)} bad={referral.bad} />
+            </div>
+            {err('referral') && <div className="mt-1.5 text-xs text-rose-600">{err('referral')}</div>}
+          </div>
+        )}
+        <div className="sm:col-span-2">
+          <span className="label">{tr('Rasm', 'Фото')}</span>
+          <StaffPhotoField
+            name={form.fullName.trim() || tr('Yangi xodim', 'Новый сотрудник')}
+            sub={`${spec ? loc(spec.name) : roleLabel(tr, form.role)}${form.cabinet.trim() ? ` · ${tr('kabinet', 'кабинет')} ${form.cabinet.trim()}` : ''}`}
+            photo={form.photo}
+            onChange={(p) => set('photo', p)}
+          />
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700 sm:col-span-2">
+          <input type="checkbox" className="size-4 accent-brand-600" checked={isSelf ? true : form.active} disabled={isSelf} onChange={(e) => set('active', e.target.checked)} />
+          {tr('Faol (tizimga kira oladi)', 'Активен (может входить в систему)')}
+        </label>
+      </div>
+    </Modal>
+  )
+}

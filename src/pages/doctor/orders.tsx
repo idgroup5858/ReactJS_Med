@@ -1,0 +1,212 @@
+import { ClipboardPlus, FlaskConical, Send } from 'lucide-react'
+import { useState } from 'react'
+import { useMe } from '@/app/session'
+import { ResultActions } from '@/components/domain/ResultView'
+import { OrderStatusBadge } from '@/components/domain/StatusBadge'
+import { ServicePicker, itemsTotal } from '@/components/domain/ServicePicker'
+import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
+import { Modal } from '@/components/ui/Modal'
+import { createOrders, type OrderItemInput } from '@/data/actions'
+import { useDb } from '@/data/db'
+import { orderQtySuffix } from '@/domain/clinic'
+import { ageYears } from '@/domain/dates'
+import { fmtDate, fmtSum } from '@/domain/format'
+import { categoryLabel } from '@/domain/labels'
+import { flagValue } from '@/domain/labNorms'
+import type { Db, ID, LabParam, Order, Patient } from '@/domain/types'
+import { useLang, useLoc, useTr } from '@/i18n'
+import { useBusy } from '@/lib/action'
+import { toast } from '@/lib/swal'
+
+/** Tekshiruv / muolajaga yo'llanma berish (ServicePicker). Statsionar bo'lsa — hisob chiqishda. */
+export function OrderModal({
+  open,
+  onClose,
+  patientId,
+  visitId,
+  stayId,
+}: {
+  open: boolean
+  onClose: () => void
+  patientId: ID
+  visitId?: ID
+  stayId?: ID
+}) {
+  const tr = useTr()
+  const me = useMe()
+  const db = useDb()
+  const [items, setItems] = useState<OrderItemInput[]>([])
+  const total = itemsTotal(db.services, items)
+  const [busy, run] = useBusy()
+
+  // xato bo'lsa — oyna ochiq qoladi, tanlangan xizmatlar saqlanadi
+  const submit = () => {
+    if (!items.length) return
+    void run(async () => {
+      await createOrders({ patientId, items, by: me.id, visitId, stayId })
+      toast(
+        stayId
+          ? tr("Yo'llanma berildi — statsionar hisobiga yoziladi", 'Направление выдано — в счёт стационара')
+          : tr("Yo'llanma berildi — bemor kassada to'laydi", 'Направление выдано — оплата в кассе'),
+      )
+      setItems([])
+      onClose()
+    })
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="xl"
+      icon={ClipboardPlus}
+      title={tr("Tekshiruv va muolajalarga yo'llanma", 'Направление на обследования и процедуры')}
+      subtitle={
+        stayId
+          ? tr('Statsionar bemor: navbatga darhol tushadi, to‘lov chiqishda', 'Стационарный пациент: сразу в очередь, оплата при выписке')
+          : tr("Ambulator: bemor kassada to'lagach navbatga tushadi", 'Амбулаторно: в очередь после оплаты в кассе')
+      }
+      footer={
+        <>
+          <div className="mr-auto text-sm text-slate-500">
+            {tr('Jami', 'Итого')}: <b className="text-brand-900 tabular-nums">{fmtSum(total)}</b>
+          </div>
+          <Button variant="ghost" onClick={onClose}>
+            {tr('Bekor qilish', 'Отмена')}
+          </Button>
+          <Button variant="primary" icon={Send} disabled={!items.length} loading={busy} onClick={submit}>
+            {tr(`Yo'llanma berish (${items.length})`, `Направить (${items.length})`)}
+          </Button>
+        </>
+      }
+    >
+      <ServicePicker value={items} onChange={setItems} />
+    </Modal>
+  )
+}
+
+/** Natija havolasi (laboratoriya / UZI-EKG xulosasi) yoki seanslar soni. */
+function ResultCell({ o }: { o: Order }) {
+  const tr = useTr()
+  if (o.category === 'physio' || o.category === 'massage') {
+    const n = o.sessions?.length ?? 0
+    return (
+      <span className="text-xs text-slate-500 tabular-nums">
+        {n}/{o.qty} {tr('seans', 'сеанс.')}
+      </span>
+    )
+  }
+  if (o.status !== 'done') return <span className="text-xs text-slate-400">—</span>
+  return <ResultActions order={o} className="-ml-2 whitespace-nowrap" />
+}
+
+/** Yo'llanmalar ro'yxati (vrach ko'rigi / statsionar). */
+export function OrdersList({ orders, showDate }: { orders: Order[]; showDate?: boolean }) {
+  const tr = useTr()
+  const loc = useLoc()
+  const lang = useLang()
+  if (!orders.length) return <div className="py-6 text-center text-sm text-slate-400">{tr("Yo'llanma berilmagan", 'Направлений нет')}</div>
+  return (
+    <div className="overflow-x-auto">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>№</th>
+            {showDate && <th>{tr('Sana', 'Дата')}</th>}
+            <th>{tr('Xizmat', 'Услуга')}</th>
+            <th>{tr('Holat', 'Статус')}</th>
+            <th className="text-right">{tr('Summa', 'Сумма')}</th>
+            <th>{tr('Natija', 'Результат')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {orders.map((o) => (
+            <tr key={o.id} className={o.status === 'cancelled' ? 'opacity-50' : undefined}>
+              <td className="text-slate-400 tabular-nums">{o.no}</td>
+              {showDate && <td className="whitespace-nowrap tabular-nums">{fmtDate(o.createdAt)}</td>}
+              <td>
+                <div className="font-medium text-slate-800">
+                  {loc(o.title)}
+                  <span className="text-slate-400">{orderQtySuffix(o, lang === 'ru' ? 'ru' : 'uz')}</span>
+                </div>
+                <div className="text-[11px] text-slate-400">{categoryLabel(tr, o.category)}</div>
+              </td>
+              <td>
+                <OrderStatusBadge status={o.status} />
+              </td>
+              <td className="text-right whitespace-nowrap tabular-nums">
+                {fmtSum(o.total)}
+                {o.billing === 'stay' ? (
+                  <div className="text-[11px] text-slate-400">{tr('chiqishda', 'при выписке')}</div>
+                ) : (
+                  !o.paid && o.status !== 'cancelled' && <div className="text-[11px] text-amber-600">{tr("to'lanmagan", 'не оплачено')}</div>
+                )}
+              </td>
+              <td>
+                <ResultCell o={o} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export interface LabFlag {
+  order: Order
+  param: LabParam
+  value: string
+  flag: 'low' | 'high' | 'abnormal'
+}
+
+/** Bemorning oxirgi bajarilgan tahlillaridan me'yordan chetga chiqqan ko'rsatkichlar. */
+export function latestLabFlags(db: Db, patient: Patient, limitOrders = 4): LabFlag[] {
+  const age = ageYears(patient.birthDate)
+  const done = db.orders
+    .filter((o) => o.patientId === patient.id && (o.category === 'lab' || o.category === 'ifa') && o.status === 'done' && o.lab)
+    .sort((a, b) => (b.doneAt ?? b.createdAt).localeCompare(a.doneAt ?? a.createdAt))
+    .slice(0, limitOrders)
+  const out: LabFlag[] = []
+  for (const o of done) {
+    const svc = db.services.find((s) => s.id === o.serviceId)
+    const test = svc?.labTestId ? db.labTests.find((t) => t.id === svc.labTestId) : undefined
+    if (!test || !o.lab) continue
+    for (const p of test.params) {
+      const v = o.lab.values[p.id]
+      if (!v) continue
+      const f = flagValue(p, v, patient.sex, age)
+      if (f === 'low' || f === 'high' || f === 'abnormal') out.push({ order: o, param: p, value: v, flag: f })
+    }
+  }
+  return out
+}
+
+export function LabFlagList({ flags }: { flags: LabFlag[] }) {
+  const tr = useTr()
+  const loc = useLoc()
+  if (!flags.length)
+    return (
+      <div className="flex items-center gap-2 py-2 text-sm text-slate-400">
+        <FlaskConical size={15} /> {tr("Me'yordan chetga chiqish yo'q", 'Отклонений нет')}
+      </div>
+    )
+  return (
+    <ul className="divide-y divide-slate-100">
+      {flags.slice(0, 10).map((f) => (
+        <li key={`${f.order.id}.${f.param.id}`} className="flex items-center justify-between gap-2 py-1.5 text-sm">
+          <span className="min-w-0">
+            <span className="block truncate text-slate-700">{loc(f.param.name)}</span>
+            <span className="block text-[11px] text-slate-400">
+              {fmtDate(f.order.doneAt ?? f.order.createdAt)} · {tr("me'yor", 'норма')}: {f.param.normText || '—'}
+            </span>
+          </span>
+          <Badge tone={f.flag === 'low' ? 'blue' : 'red'}>
+            {f.value} {f.param.unit} {f.flag === 'high' ? '↑' : f.flag === 'low' ? '↓' : '!'}
+          </Badge>
+        </li>
+      ))}
+    </ul>
+  )
+}
