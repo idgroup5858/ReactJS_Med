@@ -1,5 +1,5 @@
 import { getLang, type Lang } from '@/i18n'
-import { parseISODate } from './dates'
+import { clinicParts, timeOf, weekdayOf } from './dates'
 import type { ISODate, ISODateTime, Patient, Staff } from './types'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -15,17 +15,29 @@ export function fmtSum(n: number, lang: Lang = getLang()): string {
   return `${fmtMoney(n)} ${lang === 'ru' ? 'сум' : lang === 'oz' ? 'сўм' : "so'm"}`
 }
 
-/** '2026-12-09' yoki ISO vaqt → "09.12.2026" */
-export function fmtDate(value: ISODate | ISODateTime | undefined): string {
-  if (!value) return '—'
-  const d = value.length <= 10 ? parseISODate(value) : new Date(value)
-  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`
+/**
+ * Kalendar sanasi ('YYYY-MM-DD') — o'zicha (zonasiz); payt (ISO vaqt) — klinika vaqtidagi sanasi va hafta kuni.
+ * Brauzer qaysi zonada bo'lishidan qat'i nazar bir xil chiqadi (`dates.ts`).
+ */
+function dayParts(value: ISODate | ISODateTime): { y: number; m: number; d: number; wd: number } {
+  if (value.length <= 10) {
+    const [y, m, d] = value.split('-').map(Number)
+    return { y, m, d, wd: weekdayOf(value) }
+  }
+  return clinicParts(value)
 }
 
+/** '2026-12-09' yoki ISO vaqt → "09.12.2026" (vaqt — klinika vaqtida) */
+export function fmtDate(value: ISODate | ISODateTime | undefined): string {
+  if (!value) return '—'
+  const { y, m, d } = dayParts(value)
+  return `${pad(d)}.${pad(m)}.${y}`
+}
+
+/** ISO vaqt → "14:05" (klinika vaqti) */
 export function fmtTime(value: ISODateTime | undefined): string {
   if (!value) return '—'
-  const d = new Date(value)
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return timeOf(value)
 }
 
 export function fmtDateTime(value: ISODateTime | undefined): string {
@@ -44,12 +56,23 @@ const WEEKDAYS: Record<Lang, string[]> = {
   ru: ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'],
 }
 
+const WEEKDAYS_SHORT: Record<Lang, string[]> = {
+  uz: ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'],
+  oz: ['Якш', 'Душ', 'Сеш', 'Чор', 'Пай', 'Жум', 'Шан'],
+  ru: ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'],
+}
+
 /** "9-dekabr, 2026" / "9 декабря 2026" */
 export function fmtDateLong(value: ISODate | ISODateTime, lang: Lang = getLang(), withWeekday = false): string {
-  const d = value.length <= 10 ? parseISODate(value) : new Date(value)
-  const m = MONTHS[lang][d.getMonth()]
-  const base = lang === 'ru' ? `${d.getDate()} ${m} ${d.getFullYear()}` : `${d.getDate()}-${m}, ${d.getFullYear()}`
-  return withWeekday ? `${base}, ${WEEKDAYS[lang][d.getDay()]}` : base
+  const { y, m: month, d, wd } = dayParts(value)
+  const m = MONTHS[lang][month - 1]
+  const base = lang === 'ru' ? `${d} ${m} ${y}` : `${d}-${m}, ${y}`
+  return withWeekday ? `${base}, ${WEEKDAYS[lang][wd]}` : base
+}
+
+/** Hafta kunining qisqa nomi: "Dush" / "пн" */
+export function fmtWeekdayShort(value: ISODate | ISODateTime, lang: Lang = getLang()): string {
+  return WEEKDAYS_SHORT[lang][dayParts(value).wd]
 }
 
 export function monthName(month0: number, lang: Lang = getLang()): string {

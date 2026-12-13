@@ -12,6 +12,7 @@ import type { Service, ServiceCategory } from '@/domain/types'
 import { useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
+import { useLabNames } from '@/pages/lab/labNames'
 
 interface Form {
   category: ServiceCategory
@@ -44,6 +45,7 @@ function toForm(s: Service | undefined, category: ServiceCategory): Form {
 /** Xizmat qo'shish / tahrirlash. `service` bo'lmasa — yangi (tanlangan toifada). */
 export function ServiceModal({ open, onClose, service, category }: { open: boolean; onClose: () => void; service?: Service; category: ServiceCategory }) {
   const tr = useTr()
+  const ln = useLabNames()
   const db = useDb()
   const [form, setForm] = useState<Form>(() => toForm(service, category))
   const [tried, setTried] = useState(false)
@@ -174,10 +176,10 @@ export function ServiceModal({ open, onClose, service, category }: { open: boole
             <select className="input" value={form.labTestId} onChange={(e) => set('labTestId', e.target.value)}>
               <option value="">{tr('— tanlanmagan (erkin matn) —', '— не выбран (свободный текст) —')}</option>
               {[...db.labTests]
-                .sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name))
+                .sort((a, b) => ln.group(a.group).localeCompare(ln.group(b.group)) || ln.name(a).localeCompare(ln.name(b)))
                 .map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.group} — {t.name}
+                    {ln.group(t.group)} — {ln.name(t)}
                   </option>
                 ))}
             </select>

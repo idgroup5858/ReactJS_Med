@@ -4,7 +4,7 @@ import { useMe } from '@/app/session'
 import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Modal'
-import { cx } from '@/components/ui/cx'
+import { RadioGroup } from '@/components/ui/RadioGroup'
 import { createPatient, updatePatient, type PatientInput } from '@/data/actions'
 import { getDb } from '@/data/db'
 import { todayISO } from '@/domain/dates'
@@ -180,22 +180,8 @@ function PatientFormBody({ onClose, patient, initialQuery, onSaved }: PatientFor
         <Field label={tr("Tug'ilgan sana", 'Дата рождения')} required error={errors.birthDate}>
           <input className="input" type="date" max={todayISO()} value={f.birthDate} onChange={(e) => set('birthDate', e.target.value)} />
         </Field>
-        <Field label={tr('Jinsi', 'Пол')} required error={errors.sex}>
-          <div className="grid h-[38px] grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1">
-            {(['M', 'F'] as Sex[]).map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => set('sex', s)}
-                className={cx(
-                  'cursor-pointer rounded-lg text-[13px] font-semibold transition',
-                  f.sex === s ? 'bg-brand-100 text-brand-700' : 'text-slate-600 hover:bg-brand-50',
-                )}
-              >
-                {sexLabel(tr, s)}
-              </button>
-            ))}
-          </div>
+        <Field label={tr('Jinsi', 'Пол')} required error={errors.sex} group>
+          <RadioGroup<Sex> value={f.sex} options={(['M', 'F'] as Sex[]).map((s) => ({ value: s, label: sexLabel(tr, s) }))} onChange={(s) => set('sex', s)} />
         </Field>
         <Field label={tr('Telefon', 'Телефон')} required error={errors.phone}>
           <input className="input tabular-nums" value={f.phone} onChange={(e) => set('phone', formatPhoneInput(e.target.value))} inputMode="tel" />

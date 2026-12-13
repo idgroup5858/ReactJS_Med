@@ -20,6 +20,7 @@ import { confirmDialog, toast } from '@/lib/swal'
 import { CategoriesModal } from './services/CategoriesModal'
 import { PriceInput } from './services/PriceInput'
 import { ServiceModal } from './services/ServiceModal'
+import { useLabNames } from '@/pages/lab/labNames'
 import { Switch } from './shared/Switch'
 
 type TabId = 'consult' | ServiceCategory
@@ -27,6 +28,7 @@ type TabId = 'consult' | ServiceCategory
 export default function ServicesPage() {
   const tr = useTr()
   const loc = useLoc()
+  const ln = useLabNames()
   const db = useDb()
   const [tab, setTab] = useState<TabId>('lab')
   const [q, setQ] = useState('')
@@ -304,7 +306,7 @@ export default function ServicesPage() {
                             {labTest ? (
                               <span className="inline-flex items-center gap-1">
                                 <FileText size={13} className="text-brand-500" />
-                                {labTest.name}
+                                {ln.name(labTest)}
                               </span>
                             ) : s.protocolIds?.length ? (
                               <span className="inline-flex items-center gap-1">

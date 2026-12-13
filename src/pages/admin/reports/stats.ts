@@ -1,7 +1,7 @@
 import { categoryOrder, findCategory, isBuiltinCategory, isCourseCategory } from '@/domain/categories'
 import { currentBed, tasksForDate, taskStats, type TaskStats } from '@/domain/clinic'
 import { categoryLabel, PAY_METHODS } from '@/domain/labels'
-import { addDays, dateOf, diffDays, todayISO } from '@/domain/dates'
+import { addDays, dateOf, diffDays, nowMs, todayISO } from '@/domain/dates'
 import { paymentTenders } from '@/domain/payments'
 import type { Db, Floor, ID, ISODate, ISODateTime, LText, PaymentMethod, PayMethod, RoomType, ServiceCategory, Staff, Stay, StayOutcome } from '@/domain/types'
 import type { Tr } from '@/i18n'
@@ -299,7 +299,7 @@ export interface NurseRow {
   skipped: number
 }
 
-export function nurseStats(db: Db, p: Period, now: Date = new Date()): { plan: TaskStats; rows: NurseRow[] } {
+export function nurseStats(db: Db, p: Period, now: Date = new Date(nowMs())): { plan: TaskStats; rows: NurseRow[] } {
   const today = todayISO()
   const plan: TaskStats = { total: 0, done: 0, refused: 0, skipped: 0, pending: 0, overdue: 0 }
   for (const d of periodDates(p)) {
@@ -407,9 +407,9 @@ export function recentFeed(db: Db, limit = 8): FeedItem[] {
     items.push({ id: `${s.id}.in`, at: s.admittedAt, kind: 'admit', patientId: s.patientId, staffId: s.doctorId })
     if (s.dischargedAt) items.push({ id: `${s.id}.out`, at: s.dischargedAt, kind: 'discharge', patientId: s.patientId, staffId: s.doctorId })
   }
-  const nowMs = Date.now()
+  const now = nowMs()
   return items
-    .filter((i) => new Date(i.at).getTime() <= nowMs)
+    .filter((i) => new Date(i.at).getTime() <= now)
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, limit)
 }

@@ -1,4 +1,5 @@
 import { stayLocation } from '@/domain/clinic'
+import { resultTemplateIds } from '@/domain/protocols'
 import type { Db, LabParam, LabTest, Order, ProtocolField, ProtocolTemplate, ServiceCategory } from '@/domain/types'
 import type { Tr } from '@/i18n'
 
@@ -13,10 +14,14 @@ export function orderLabTest(db: Db, o: Order): LabTest | undefined {
   return s?.labTestId ? db.labTests.find((t) => t.id === s.labTestId) : undefined
 }
 
-/** Buyurtmaning UZI/EKG shablonlari (xizmat → protocolIds, tartib saqlanadi). */
+/**
+ * Buyurtmaning UZI/EKG shablonlari: xizmatdagi `protocolIds` (tartib saqlanadi), keyin saqlangan natijada qatnashgan,
+ * lekin xizmatdan keyin uzilgan shablonlar — eski natija to'liq ko'rinsin.
+ */
 export function orderTemplates(db: Db, o: Order): ProtocolTemplate[] {
   const s = db.services.find((x) => x.id === o.serviceId)
-  return (s?.protocolIds ?? []).map((id) => db.protocols.find((p) => p.id === id)).filter((t): t is ProtocolTemplate => !!t)
+  const ids = new Set([...(s?.protocolIds ?? []), ...resultTemplateIds(o)])
+  return [...ids].map((id) => db.protocols.find((p) => p.id === id)).filter((t): t is ProtocolTemplate => !!t)
 }
 
 /** Parametrlarni bo'limlar bo'yicha (ketma-ketlik saqlanadi). */

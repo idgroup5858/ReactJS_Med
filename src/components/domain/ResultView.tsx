@@ -26,14 +26,14 @@ export function resultPrintHref(o: Order): string | undefined {
   return kind === 'lab' ? `/print/lab/${o.id}` : kind === 'protocol' ? `/print/protocol/${o.id}` : undefined
 }
 
-/** Natija mazmuni (laboratoriya jadvali yoki UZI/EKG bayonnomasi) — oyna va kasallik tarixi uchun. */
-export function ResultBody({ order }: { order: Order }) {
+/** Natija mazmuni (laboratoriya jadvali yoki UZI/EKG bayonnomasi) — oyna va kasallik tarixi uchun ([print] — chop etish: tahlil nomlari rus tilida). */
+export function ResultBody({ order, print }: { order: Order; print?: boolean }) {
   const db = useDb()
   const tr = useTr()
   const patient = db.patients.find((p) => p.id === order.patientId)
   const kind = resultKind(order)
   if (!patient || !kind) return <div className="text-sm text-slate-500">{tr('Natija hali tayyor emas', 'Результат ещё не готов')}</div>
-  return kind === 'lab' ? <LabResultsTable order={order} test={orderLabTest(db, order)} patient={patient} /> : <ProtocolView order={order} templates={orderTemplates(db, order)} />
+  return kind === 'lab' ? <LabResultsTable order={order} test={orderLabTest(db, order)} patient={patient} print={print} /> : <ProtocolView order={order} templates={orderTemplates(db, order)} />
 }
 
 /** Natijani ko'rish oynasi. */

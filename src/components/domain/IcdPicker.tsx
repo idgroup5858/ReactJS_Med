@@ -1,9 +1,10 @@
-import { Plus, Search, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Loader2, Plus, Search, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { http } from '@/api/http'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
-import { ICD10, type IcdItem } from '@/data/icd10'
+import { findIcd, ICD10, type IcdItem } from '@/data/icd10'
 import { norm } from '@/domain/format'
 import { diagnosisKindLabel } from '@/domain/labels'
 import type { Diagnosis } from '@/domain/types'
@@ -12,8 +13,67 @@ import { useIcdName } from './diagnosis'
 
 const KINDS: Diagnosis['kind'][] = ['main', 'complication', 'concomitant']
 
+/** Ro'yxatdagi tanlov: ko'p uchraydiganlardan (`local` — o'zbekcha nomi bor) yoki to'liq MKB-10 dan (`name` — rus tilida). */
+interface Hit {
+  code: string
+  name: string
+  local?: IcdItem
+}
+
+interface ServerItem {
+  code: string
+  name: string
+}
+
+/** To'liq ro'yxatdan (`GET /icd10`) qidirish: kamida 2 belgi, yozib bo'lgach 250 ms o'tib. */
+const SERVER_MIN = 2
+const DEBOUNCE_MS = 250
+const LOCAL_MAX = 12
+/** Shu sessiyada so'ralgan javoblar (oxirgi 50 tasi). */
+const cache = new Map<string, ServerItem[]>()
+
+/** Mahalliy ro'yxatdagi o'rni: aynan kod → kod boshi → so'z boshi → matn ichida. */
+function localTier(item: IcdItem, n: string): number | undefined {
+  const code = norm(item.code)
+  if (code === n) return 0
+  if (code.startsWith(n)) return 1
+  const names = [norm(item.uz), norm(item.ru)]
+  if (names.some((s) => s.startsWith(n) || s.includes(` ${n}`))) return 2
+  if (names.some((s) => s.includes(n))) return 3
+  return undefined
+}
+
+/** To'liq MKB-10 dan natija: so'rovdan keyin [DEBOUNCE_MS] o'tib; eskirgan javob e'tiborsiz. */
+function useServerIcd(query: string): { items: ServerItem[]; pending: boolean; failed: boolean } {
+  const [state, setState] = useState<{ query: string; items: ServerItem[]; failed: boolean }>({ query: '', items: [], failed: false })
+  const active = query.length >= SERVER_MIN
+  useEffect(() => {
+    if (!active || cache.has(query)) return
+    let live = true
+    const timer = window.setTimeout(() => {
+      http
+        .get<{ items: ServerItem[] }>(`/icd10?q=${encodeURIComponent(query)}&limit=20`)
+        .then(({ items }) => {
+          cache.set(query, items)
+          if (cache.size > 50) cache.delete(cache.keys().next().value!)
+          if (live) setState({ query, items, failed: false })
+        })
+        .catch(() => live && setState({ query, items: [], failed: true }))
+    }, DEBOUNCE_MS)
+    return () => {
+      live = false
+      window.clearTimeout(timer)
+    }
+  }, [query, active])
+  if (!active) return { items: [], pending: false, failed: false }
+  const cached = cache.get(query)
+  if (cached) return { items: cached, pending: false, failed: false }
+  return state.query === query ? { items: state.items, pending: false, failed: state.failed } : { items: [], pending: true, failed: false }
+}
+
 /**
- * Tashxislar ro'yxatini tahrirlash: MKB-10 dan qidirib qo'shish yoki erkin matn.
+ * Tashxislar ro'yxatini tahrirlash: MKB-10 dan qidirib qo'shish yoki erkin matn. Qidiruv: avval ko'p uchraydigan
+ * ~170 ta (o'zbekcha nomi bilan), keyin to'liq ro'yxat (serverda, rus tilida; kod rus klaviaturasida ham: Ш10 → I10).
  * Birinchi qo'shilgani — "asosiy", keyingilari — "yo'ldosh" (o'zgartirish mumkin).
  */
 export function IcdPicker({ value, onChange, readOnly }: { value: Diagnosis[]; onChange: (v: Diagnosis[]) => void; readOnly?: boolean }) {
@@ -22,16 +82,28 @@ export function IcdPicker({ value, onChange, readOnly }: { value: Diagnosis[]; o
   const [q, setQ] = useState('')
   const [focus, setFocus] = useState(false)
 
-  const results = useMemo(() => {
-    const n = norm(q)
-    if (!n) return ICD10.slice(0, 0)
-    return ICD10.filter((i) => norm(i.code).startsWith(n) || norm(i.uz).includes(n) || norm(i.ru).includes(n)).slice(0, 12)
-  }, [q])
+  const query = q.trim().slice(0, 100)
+  const server = useServerIcd(query)
+
+  // avval ko'p uchraydiganlar (o'zbekcha nomi bilan), keyin to'liq ro'yxatdagi qolganlari
+  const results = useMemo((): Hit[] => {
+    const n = norm(query)
+    if (!n) return []
+    const local = ICD10.map((item) => ({ item, tier: localTier(item, n) }))
+      .filter((x): x is { item: IcdItem; tier: number } => x.tier !== undefined)
+      .sort((a, b) => a.tier - b.tier)
+      .slice(0, LOCAL_MAX)
+      .map(({ item }): Hit => ({ code: item.code, name: item.ru, local: item }))
+    const seen = new Set(local.map((h) => h.code))
+    const full = server.items.filter((x) => !seen.has(x.code)).map((x): Hit => ({ code: x.code, name: x.name, local: findIcd(x.code) }))
+    return [...local, ...full]
+  }, [query, server.items])
+  const hitName = (h: Hit) => (h.local ? icdName(h.local) : h.name)
 
   const nextKind = (): Diagnosis['kind'] => (value.some((d) => d.kind === 'main') ? 'concomitant' : 'main')
 
-  const addIcd = (item: IcdItem) => {
-    if (!value.some((d) => d.code === item.code)) onChange([...value, { code: item.code, text: icdName(item), kind: nextKind() }])
+  const addIcd = (hit: Hit) => {
+    if (!value.some((d) => d.code === hit.code)) onChange([...value, { code: hit.code, text: hitName(hit), kind: nextKind() }])
     setQ('')
   }
   const addFree = () => {
@@ -96,7 +168,7 @@ export function IcdPicker({ value, onChange, readOnly }: { value: Diagnosis[]; o
               {tr('Matn', 'Текст')}
             </Button>
           </div>
-          {focus && results.length > 0 && (
+          {focus && (results.length > 0 || server.pending || server.failed) && (
             <div className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-pop">
               {results.map((it) => {
                 const used = value.some((d) => d.code === it.code)
@@ -109,10 +181,19 @@ export function IcdPicker({ value, onChange, readOnly }: { value: Diagnosis[]; o
                     className={cx('flex w-full cursor-pointer items-start gap-3 border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-brand-50', used && 'opacity-50')}
                   >
                     <span className="mt-0.5 w-14 shrink-0 font-mono text-xs font-bold text-brand-600">{it.code}</span>
-                    <span className="text-[13px] text-slate-700">{icdName(it)}</span>
+                    <span className="text-[13px] text-slate-700">{hitName(it)}</span>
                   </button>
                 )
               })}
+              {server.pending && (
+                <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-400">
+                  <Loader2 size={13} className="animate-spin" />
+                  {tr("To'liq MKB-10 ro'yxatidan qidirilmoqda…", 'Поиск по полному списку МКБ-10…')}
+                </div>
+              )}
+              {server.failed && (
+                <div className="px-3 py-2 text-xs text-amber-600">{tr("To'liq ro'yxat ochilmadi — faqat ko'p uchraydigan tashxislar", 'Полный список недоступен — только частые диагнозы')}</div>
+              )}
             </div>
           )}
         </div>

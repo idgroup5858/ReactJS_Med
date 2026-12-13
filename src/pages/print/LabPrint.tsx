@@ -80,7 +80,7 @@ export default function LabPrint() {
                 {test && <div className="text-[11px] text-slate-500">{test.sample}</div>}
               </div>
               {o.status === 'done' ? (
-                <LabResultsTable order={o} test={test} patient={patient} />
+                <LabResultsTable order={o} test={test} patient={patient} print />
               ) : (
                 <div className="rounded border border-dashed border-slate-300 px-3 py-3 text-center text-slate-500">{tr('Natija hali tayyor emas', 'Результат ещё не готов')}</div>
               )}

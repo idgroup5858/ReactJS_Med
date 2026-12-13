@@ -8,14 +8,14 @@ backendsiz ishlamaydi. Backendni ishga tushirish, demo loginlar va endpointlar �
 
 ```bash
 # 1) backend (alohida terminalda)
-cd ../NestJS_Med && npm run start:dev     # http://localhost:3077
+cd ../NestJS_Med && npm run start:dev     # http://localhost:3000
 
 # 2) web ilova
 npm install
 npm run dev                                # http://localhost:5177
 ```
 
-Vite `/api` va `/socket.io` ni `http://localhost:3077` ga uzatadi (`vite.config.ts`). Demo parol — `1234`, kirish
+Vite `/api` va `/socket.io` ni `http://localhost:3000` ga uzatadi (`vite.config.ts`). Demo parol — `1234`, kirish
 sahifasida xodimlarning tezkor tugmalari bor.
 
 Bitta port bilan (VPS, yoki shunchaki tekshirish uchun): `npm run build` → backend `dist` ni o'zi beradi

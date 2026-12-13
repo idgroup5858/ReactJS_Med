@@ -50,7 +50,7 @@ export default function StayBillPrint() {
         <div className="grid grid-cols-2 gap-x-10 gap-y-6">
           <SignLine label={tr('Kassir', 'Кассир')} name={shortName(cashier?.fullName)} />
           <SignLine label={tr('Davolovchi vrach', 'Лечащий врач')} name={shortName(doctor?.fullName)} />
-          <SignLine label={tr('Bosh vrach', 'Главный врач')} name={db.settings.chiefDoctor} />
+          <SignLine label={tr('Bosh vrach', 'Главный врач')} name={shortName(db.settings.chiefDoctor)} />
           <SignLine label={tr('Bemor (qarindoshi)', 'Пациент (родственник)')} />
         </div>
       }
@@ -59,7 +59,7 @@ export default function StayBillPrint() {
         <tbody>
           {info.map(([k, v]) => (
             <tr key={k}>
-              <td className="w-48 py-0.5 align-top text-slate-500">{k}:</td>
+              <td className="w-48 py-0.5 pr-2 align-top whitespace-nowrap text-slate-500">{k}:</td>
               <td className="py-0.5 font-medium">{v}</td>
             </tr>
           ))}
@@ -74,12 +74,16 @@ export default function StayBillPrint() {
             <div className="rounded border border-slate-400 px-3 py-2">
               <div className="font-bold">{tr("TO'LANDI", 'ОПЛАЧЕНО')}</div>
               <div>
-                {tr('Chek', 'Чек')} № {payment.no} · {fmtDate(payment.createdAt)} · {paymentMethodText(tr, payment)} · <b>{fmtMoney(payment.amount)}</b>
+                <span className="whitespace-nowrap">
+                  {tr('Chek', 'Чек')} № {payment.no}
+                </span>{' '}
+                · <span className="whitespace-nowrap">{fmtDate(payment.createdAt)}</span> · {paymentMethodText(tr, payment)} ·{' '}
+                <b className="whitespace-nowrap tabular-nums">{fmtMoney(payment.amount)}</b>
               </div>
               {payment.discount && (
                 <div className="mt-0.5">
                   {tr('Chegirma', 'Скидка')}
-                  {payment.discount.percent ? ` ${payment.discount.percent}%` : ''}: −{fmtMoney(payment.discount.amount)} <span className="text-slate-500">({payment.discount.reason})</span>
+                  {payment.discount.percent ? ` ${payment.discount.percent}%` : ''}: <span className="whitespace-nowrap tabular-nums">−{fmtMoney(payment.discount.amount)}</span> <span className="text-slate-500">({payment.discount.reason})</span>
                 </div>
               )}
               {paidMismatch && (

@@ -18,6 +18,7 @@ import type { Db, ID, LabParam, Order, Patient } from '@/domain/types'
 import { useLang, useLoc, useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
+import { useLabNames } from '@/pages/lab/labNames'
 
 /** Tekshiruv / muolajaga yo'llanma berish (ServicePicker). Statsionar bo'lsa — hisob chiqishda. */
 export function OrderModal({
@@ -185,7 +186,7 @@ export function latestLabFlags(db: Db, patient: Patient, limitOrders = 4): LabFl
 
 export function LabFlagList({ flags }: { flags: LabFlag[] }) {
   const tr = useTr()
-  const loc = useLoc()
+  const ln = useLabNames()
   if (!flags.length)
     return (
       <div className="flex items-center gap-2 py-2 text-sm text-slate-400">
@@ -197,7 +198,7 @@ export function LabFlagList({ flags }: { flags: LabFlag[] }) {
       {flags.slice(0, 10).map((f) => (
         <li key={`${f.order.id}.${f.param.id}`} className="flex items-center justify-between gap-2 py-1.5 text-sm">
           <span className="min-w-0">
-            <span className="block truncate text-slate-700">{loc(f.param.name)}</span>
+            <span className="block truncate text-slate-700">{ln.name(f.param)}</span>
             <span className="block text-[11px] text-slate-400">
               {fmtDate(f.order.doneAt ?? f.order.createdAt)} · {tr("me'yor", 'норма')}: {f.param.normText || '—'}
             </span>

@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardBody } from '@/components/ui/Card'
 import { Field } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Modal'
+import { RadioGroup } from '@/components/ui/RadioGroup'
 import { Tabs } from '@/components/ui/Tabs'
 import { EmptyState, InfoRow, Progress, StatTile } from '@/components/ui/misc'
 import { cx } from '@/components/ui/cx'
@@ -451,22 +452,8 @@ function DischargeModal({ stay, onClose, onDone }: { stay: Stay; onClose: () => 
           <span className="label">{tr('Yakuniy (klinik) tashxis', 'Заключительный клинический диагноз')}</span>
           <IcdPicker value={finalDiagnosis} onChange={setFinal} />
         </div>
-        <Field label={tr('Kasallik natijasi', 'Исход заболевания')}>
-          <div className="flex flex-wrap gap-2">
-            {OUTCOMES.map((o) => (
-              <button
-                key={o}
-                type="button"
-                onClick={() => setOutcome(o)}
-                className={cx(
-                  'h-9 cursor-pointer rounded-lg px-3 text-sm font-medium transition',
-                  outcome === o ? 'border border-brand-200 bg-brand-100 text-brand-700' : 'border border-slate-200 bg-white text-slate-600 hover:border-brand-300',
-                )}
-              >
-                {outcomeLabel(tr, o)}
-              </button>
-            ))}
-          </div>
+        <Field label={tr('Kasallik natijasi', 'Исход заболевания')} group>
+          <RadioGroup<StayOutcome> variant="chips" value={outcome} options={OUTCOMES.map((o) => ({ value: o, label: outcomeLabel(tr, o) }))} onChange={setOutcome} />
         </Field>
         <div className="grid gap-2 rounded-xl bg-sky-soft/60 p-3 text-sm sm:grid-cols-3">
           <div>

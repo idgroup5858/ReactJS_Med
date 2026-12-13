@@ -1,106 +1,116 @@
-import { Activity, Info, ScanLine } from 'lucide-react'
+import { Activity, Plus, ScanLine } from 'lucide-react'
 import { useState } from 'react'
-import { Badge } from '@/components/ui/Badge'
-import { Card, CardBody, CardHeader } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
+import { Card, CardHeader } from '@/components/ui/Card'
 import { cx } from '@/components/ui/cx'
-import { SectionTitle } from '@/components/ui/misc'
-import { useDb } from '@/data/db'
-import { useLoc, useTr } from '@/i18n'
+import { EmptyState, SearchInput } from '@/components/ui/misc'
+import { uid, useDb } from '@/data/db'
+import { norm } from '@/domain/format'
+import type { ProtocolTemplate } from '@/domain/types'
+import { useTr } from '@/i18n'
+import { ProtocolEditor } from './ProtocolEditor'
 
-/** UZI/EKG protokol shablonlari — ko'rish uchun (tahrirlash keyingi bosqichda, backend bilan). */
+const KINDS: { kind: ProtocolTemplate['kind']; label: string }[] = [
+  { kind: 'uzi', label: 'УЗИ' },
+  { kind: 'ekg', label: 'ЭКГ' },
+]
+
+const fieldCount = (t: ProtocolTemplate) => t.sections.reduce((n, s) => n + s.fields.length, 0)
+
+/** UZI/EKG protokol shablonlari: ro'yxat (turi bo'yicha) va muharrir — yaratish, nusxa olish, o'chirish. */
 export function ProtocolsView() {
   const tr = useTr()
-  const loc = useLoc()
   const db = useDb()
-  const [sel, setSel] = useState(db.protocols[0]?.id)
-  const t = db.protocols.find((p) => p.id === sel)
-  const services = t ? db.services.filter((s) => s.protocolIds?.includes(t.id)) : []
-  const fieldCount = (id: string) => db.protocols.find((p) => p.id === id)?.sections.reduce((n, s) => n + s.fields.length, 0) ?? 0
+  const [q, setQ] = useState('')
+  const [sel, setSel] = useState<string | undefined>(db.protocols[0]?.id)
+  const [draft, setDraft] = useState<ProtocolTemplate | null>(null)
+
+  const needle = norm(q)
+  const list = db.protocols.filter((p) => !needle || norm(`${p.name} ${p.id} ${p.sections.map((s) => `${s.title} ${s.fields.map((f) => f.label).join(' ')}`).join(' ')}`).includes(needle))
+  const groups = KINDS.map((k) => ({ ...k, items: list.filter((p) => p.kind === k.kind) })).filter((g) => g.items.length)
+  const current = draft ?? db.protocols.find((p) => p.id === sel)
+
+  const startNew = () => {
+    setDraft({ id: uid('pt'), kind: 'uzi', name: '', sections: [{ title: '', fields: [] }], normalConclusion: '' })
+    setSel(undefined)
+  }
+  const startCopy = (t: ProtocolTemplate) => setDraft({ ...structuredClone(t), id: uid('pt'), name: `${t.name} (копия)` })
 
   return (
     <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
       <Card className="h-fit overflow-hidden">
-        <CardHeader title={tr('Shablonlar', 'Шаблоны')} subtitle={tr(`${db.protocols.length} ta`, `${db.protocols.length} шт.`)} />
-        <ul className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto">
-          {db.protocols.map((p) => (
-            <li key={p.id}>
-              <button
-                type="button"
-                onClick={() => setSel(p.id)}
-                className={cx('flex w-full cursor-pointer items-center gap-2.5 px-4 py-2.5 text-left text-sm transition', p.id === sel ? 'bg-sky-soft' : 'hover:bg-slate-50')}
-              >
-                {p.kind === 'ekg' ? <Activity size={16} className="text-aqua-600" /> : <ScanLine size={16} className="text-brand-500" />}
-                <span className={cx('flex-1', p.id === sel ? 'font-semibold text-brand-900' : 'text-slate-700')}>{p.name}</span>
-                <span className="text-xs text-slate-400 tabular-nums">{fieldCount(p.id)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <CardHeader
+          title={tr('Shablonlar', 'Шаблоны')}
+          subtitle={tr(`${db.protocols.length} ta`, `${db.protocols.length} шт.`)}
+          actions={
+            <Button size="sm" variant="soft" icon={Plus} onClick={startNew}>
+              {tr('Yangi', 'Новый')}
+            </Button>
+          }
+        />
+        <div className="border-b border-slate-100 p-3">
+          <SearchInput value={q} onChange={setQ} placeholder={tr('Nomi, maydon…', 'Название, поле…')} />
+        </div>
+        <div className="max-h-[68vh] overflow-y-auto">
+          {draft && (
+            <div className="flex items-center gap-2.5 bg-sky-soft px-4 py-2.5 text-sm font-semibold text-brand-900">
+              <Plus size={16} className="text-brand-500" />
+              <span className="flex-1 truncate">{draft.name || tr('Yangi shablon', 'Новый шаблон')}</span>
+            </div>
+          )}
+          {groups.length ? (
+            groups.map((g) => (
+              <div key={g.kind}>
+                <div className="sticky top-0 z-[1] bg-slate-50/95 px-4 py-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase backdrop-blur">{g.label}</div>
+                <ul className="divide-y divide-slate-100">
+                  {g.items.map((p) => {
+                    const active = !draft && p.id === sel
+                    const linked = db.services.some((s) => s.protocolIds?.includes(p.id))
+                    return (
+                      <li key={p.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDraft(null)
+                            setSel(p.id)
+                          }}
+                          className={cx('flex w-full cursor-pointer items-center gap-2.5 px-4 py-2.5 text-left text-sm transition', active ? 'bg-sky-soft' : 'hover:bg-slate-50')}
+                        >
+                          {p.kind === 'ekg' ? <Activity size={16} className="shrink-0 text-aqua-600" /> : <ScanLine size={16} className="shrink-0 text-brand-500" />}
+                          <span className={cx('flex-1', active ? 'font-semibold text-brand-900' : 'text-slate-700')}>{p.name}</span>
+                          {!linked && <span className="size-1.5 rounded-full bg-amber-400" title={tr("Xizmatga bog'lanmagan", 'Не привязан к услуге')} />}
+                          <span className="text-xs text-slate-400 tabular-nums">{fieldCount(p)}</span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ))
+          ) : (
+            <EmptyState icon={ScanLine} title={tr('Topilmadi', 'Не найдено')} />
+          )}
+        </div>
       </Card>
 
-      {t && (
-        <Card className="overflow-hidden">
-          <CardHeader
-            band
-            icon={t.kind === 'ekg' ? Activity : ScanLine}
-            title={t.name}
-            subtitle={`ID: ${t.id} · ${t.kind === 'ekg' ? 'ЭКГ' : 'УЗИ'}`}
-            actions={<Badge tone="gray">{tr("Faqat ko'rish", 'Только просмотр')}</Badge>}
-          />
-          <CardBody className="space-y-5">
-            <div className="flex items-start gap-2 rounded-xl bg-sky-soft px-3 py-2.5 text-xs text-brand-800">
-              <Info size={15} className="mt-0.5 shrink-0" />
-              <span>
-                {tr(
-                  "Protokol shablonlari klinikaning 162-1 blankalari asosida tuzilgan. Tahrirlash backend bilan birga qo'shiladi.",
-                  'Шаблоны протоколов составлены по бланкам 162-1 клиники. Редактирование добавится вместе с backend.',
-                )}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="font-semibold text-slate-500">{tr('Xizmatlar:', 'Услуги:')}</span>
-              {services.map((s) => (
-                <Badge key={s.id} tone="blue">
-                  {loc(s.name)}
-                </Badge>
-              ))}
-            </div>
-            <div>
-              <div className="label">{tr("Me'yoriy xulosa", 'Заключение «норма»')}</div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">{t.normalConclusion}</div>
-            </div>
-            {t.sections.map((s, i) => (
-              <div key={i}>
-                <SectionTitle>{s.title}</SectionTitle>
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>{tr('Maydon', 'Поле')}</th>
-                        <th>{tr('Turi', 'Тип')}</th>
-                        <th>{tr("Me'yor izohi", 'Норма')}</th>
-                        <th>{tr("Tez to'ldirish", 'Быстрое заполнение')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {s.fields.map((f) => (
-                        <tr key={f.id}>
-                          <td className="font-medium text-slate-800">{f.label}</td>
-                          <td>
-                            <Badge tone={f.kind === 'number' ? 'blue' : f.kind === 'select' ? 'violet' : 'gray'}>
-                              {f.kind === 'number' ? `${tr('son', 'число')}${f.unit ? `, ${f.unit}` : ''}` : f.kind === 'select' ? tr(`tanlov (${f.options?.length ?? 0})`, `выбор (${f.options?.length ?? 0})`) : tr('matn', 'текст')}
-                            </Badge>
-                          </td>
-                          <td className="text-xs text-slate-600">{f.norm ?? '—'}</td>
-                          <td className="text-xs text-slate-500">{f.normal ?? '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ))}
-          </CardBody>
+      {current ? (
+        <ProtocolEditor
+          key={`${current.id}:${draft ? 'new' : 'saved'}`}
+          template={current}
+          isNew={!!draft}
+          onSaved={(id) => {
+            setDraft(null)
+            setSel(id)
+          }}
+          onDeleted={() => {
+            setDraft(null)
+            setSel(db.protocols.find((p) => p.id !== sel)?.id)
+          }}
+          onCopy={startCopy}
+        />
+      ) : (
+        <Card>
+          <EmptyState icon={ScanLine} title={tr('Shablonni tanlang', 'Выберите шаблон')} />
         </Card>
       )}
     </div>

@@ -8,7 +8,7 @@ import { EmptyState, PageHeader, SearchInput, StatTile } from '@/components/ui/m
 import { Tabs } from '@/components/ui/Tabs'
 import { useDb } from '@/data/db'
 import { openShift, taskStats, tasksForDate, type NurseTask } from '@/domain/clinic'
-import { addDays, toISODate } from '@/domain/dates'
+import { addDays, clinicParts, toISODate } from '@/domain/dates'
 import { fmtDate, fmtDateLong, norm, patientName } from '@/domain/format'
 import { useLang, useLoc, useTr } from '@/i18n'
 import { ShiftCard } from './ShiftCard'
@@ -87,7 +87,8 @@ export default function NurseTasksPage() {
   }, [visible])
 
   // "hozir" / "keyingi" — faqat bugun uchun (barcha vazifalar vaqtlari bo'yicha, filtrdan qat'i nazar)
-  const nowM = now.getHours() * 60 + now.getMinutes()
+  const clock = clinicParts(now)
+  const nowM = clock.hh * 60 + clock.mm
   const slots = [...new Set(tasks.map((t) => t.time))].sort()
   const currentSlot = date === today ? [...slots].reverse().find((s) => toMin(s) <= nowM && nowM - toMin(s) < 60) : undefined
   const nextSlot = date === today ? slots.find((s) => toMin(s) > nowM) : undefined
@@ -103,7 +104,7 @@ export default function NurseTasksPage() {
       <PageHeader
         icon={ClipboardList}
         title={tr('Hamshira vazifalari', 'Задачи медсестры')}
-        subtitle={`${fmtDateLong(date, lang, true)} · ${tr('barcha qavatlar', 'все этажи')} · ${pad(now.getHours())}:${pad(now.getMinutes())}`}
+        subtitle={`${fmtDateLong(date, lang, true)} · ${tr('barcha qavatlar', 'все этажи')} · ${pad(clock.hh)}:${pad(clock.mm)}`}
         actions={<Tabs items={dayTabs} value={day} onChange={setDay} />}
       />
 

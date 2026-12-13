@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import { useDb } from '@/data/db'
 import { rxDates, rxEndDate, taskKey } from '@/domain/clinic'
-import { addDays, atTime, dateOf, diffDays, parseISODate, todayISO } from '@/domain/dates'
-import { fmtDate, fmtTime, shortName } from '@/domain/format'
+import { addDays, atTime, dateOf, diffDays, todayISO } from '@/domain/dates'
+import { fmtDate, fmtTime, fmtWeekdayShort, shortName } from '@/domain/format'
 import { routeShort, taskStatusLabel } from '@/domain/labels'
 import type { ISODate, Prescription, Stay, TaskMark } from '@/domain/types'
 import { useLang, useTr } from '@/i18n'
@@ -76,7 +76,7 @@ export function RxSheet({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
   const canPrev = start > first
   const canNext = start < maxStart
 
-  const weekday = (d: ISODate) => parseISODate(d).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'uz-UZ', { weekday: 'short' })
+  const weekday = (d: ISODate) => fmtWeekdayShort(d, lang)
 
   return (
     <div className="space-y-3">

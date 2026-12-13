@@ -11,13 +11,14 @@ import { cx } from '@/components/ui/cx'
 import { EmptyState, InfoRow, PageHeader } from '@/components/ui/misc'
 import { saveLabResult } from '@/data/actions'
 import { useDb } from '@/data/db'
-import { ageYears } from '@/domain/dates'
+import { ageYears, dateOf } from '@/domain/dates'
 import { fmtDateTime, staffName } from '@/domain/format'
 import { flagValue, normRange, pickNorm, type LabFlag } from '@/domain/labNorms'
 import type { LabParam, LabTest, Order, Patient } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { confirmDialog, toast } from '@/lib/swal'
+import { useLabNames } from './labNames'
 import { groupParams, isLabCategory, orderLabTest, queueSort } from './labUtil'
 import { FlagMark } from './LabResultsView'
 
@@ -51,6 +52,7 @@ function BackButton() {
 function LabResultForm({ order, patient, test }: { order: Order; patient: Patient; test: LabTest | undefined }) {
   const tr = useTr()
   const loc = useLoc()
+  const ln = useLabNames()
   const db = useDb()
   const me = useMe()
   const navigate = useNavigate()
@@ -63,7 +65,7 @@ function LabResultForm({ order, patient, test }: { order: Order; patient: Patien
   // tahrirlar soni: saqlash javobini kutayotganda kiritilgan o'zgarishlar "saqlanmagan" bo'lib qolsin
   const edits = useRef(0)
 
-  const age = ageYears(patient.birthDate, (order.doneAt ?? order.createdAt).slice(0, 10))
+  const age = ageYears(patient.birthDate, dateOf(order.doneAt ?? order.createdAt))
   const params = test?.params ?? []
   const flags = new Map<string, LabFlag | undefined>(params.map((p) => [p.id, flagValue(p, values[p.id], patient.sex, age)]))
   const filled = params.filter((p) => values[p.id]?.trim()).length
@@ -134,7 +136,7 @@ function LabResultForm({ order, patient, test }: { order: Order; patient: Patien
       <PageHeader
         icon={TestTube}
         title={loc(order.title)}
-        subtitle={`№${order.no}${test ? ` · ${test.name} · ${test.sample}` : ''}`}
+        subtitle={`№${order.no}${test ? ` · ${ln.name(test)} · ${ln.sample(test.sample)}` : ''}`}
         actions={
           <>
             {order.status === 'done' && (
@@ -301,12 +303,13 @@ function LabResultForm({ order, patient, test }: { order: Order; patient: Patien
 }
 
 function SectionRows({ section, children }: { section?: string; children: ReactNode }) {
+  const ln = useLabNames()
   return (
     <>
       {section && (
         <tr>
           <td colSpan={4} className="bg-brand-50/60 py-1.5 text-[11.5px] font-bold tracking-wide text-brand-700 uppercase">
-            {section}
+            {ln.section(section)}
           </td>
         </tr>
       )}
@@ -333,6 +336,7 @@ function ParamRow({
   onEnter: () => void
 }) {
   const tr = useTr()
+  const ln = useLabNames()
   const bad = flag === 'high' || flag === 'low' || flag === 'abnormal'
   const fieldCls = cx('input input-sm', bad && 'border-rose-300 bg-rose-50/60 font-semibold text-rose-700')
   const onKeyDown = (e: KeyboardEvent) => {
@@ -344,7 +348,9 @@ function ParamRow({
   return (
     <tr>
       <td>
-        <div className="font-medium text-slate-800">{p.name}</div>
+        <div className="font-medium text-slate-800" title={ln.lang === 'ru' ? undefined : p.name}>
+          {ln.name(p)}
+        </div>
         {p.abbr && <div className="text-[11px] font-semibold text-slate-400">{p.abbr}</div>}
       </td>
       <td>

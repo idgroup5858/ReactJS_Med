@@ -219,9 +219,9 @@ export function StayBillTable({ bill, print }: { bill: StayBill; print?: boolean
         <tr>
           <th className={cx(th, 'w-8')}>№</th>
           <th className={th}>{tr('Nomi', 'Наименование')}</th>
-          <th className={cx(th, 'text-right')}>{tr('Miqdor', 'Кол-во')}</th>
-          <th className={cx(th, 'text-right')}>{tr('Narx', 'Цена')}</th>
-          <th className={cx(th, 'text-right')}>{tr('Summa', 'Сумма')}</th>
+          <th className={cx(th, 'text-right whitespace-nowrap')}>{tr('Miqdor', 'Кол-во')}</th>
+          <th className={cx(th, 'text-right whitespace-nowrap')}>{tr('Narx', 'Цена')}</th>
+          <th className={cx(th, 'text-right whitespace-nowrap')}>{tr('Summa', 'Сумма')}</th>
         </tr>
       </thead>
       <tbody>
@@ -238,12 +238,12 @@ export function StayBillTable({ bill, print }: { bill: StayBill; print?: boolean
               <td className={td}>
                 {tr(`${l.roomNumber}-palata`, `Палата ${l.roomNumber}`)} · {loc(type?.name)}
                 <div className="text-[11px] text-slate-500">
-                  {fmtDate(l.from)} — {fmtDate(l.to)}
+                  <span className="whitespace-nowrap">{fmtDate(l.from)}</span> — <span className="whitespace-nowrap">{fmtDate(l.to)}</span>
                 </div>
               </td>
-              <td className={cx(td, 'text-right tabular-nums')}>{tr(`${l.days} kun`, `${l.days} дн.`)}</td>
-              <td className={cx(td, 'text-right tabular-nums')}>{fmtMoney(l.rate)}</td>
-              <td className={cx(td, 'text-right font-semibold tabular-nums')}>{fmtMoney(l.amount)}</td>
+              <td className={cx(td, 'text-right whitespace-nowrap tabular-nums')}>{tr(`${l.days} kun`, `${l.days} дн.`)}</td>
+              <td className={cx(td, 'text-right whitespace-nowrap tabular-nums')}>{fmtMoney(l.rate)}</td>
+              <td className={cx(td, 'text-right font-semibold whitespace-nowrap tabular-nums')}>{fmtMoney(l.amount)}</td>
             </tr>
           )
         })}
@@ -263,9 +263,9 @@ export function StayBillTable({ bill, print }: { bill: StayBill; print?: boolean
                     {orderLabel(o)}
                     <div className="text-[11px] text-slate-500">{fmtDate(o.createdAt)}</div>
                   </td>
-                  <td className={cx(td, 'text-right tabular-nums')}>{qty}</td>
-                  <td className={cx(td, 'text-right tabular-nums')}>{fmtMoney(o.unitPrice)}</td>
-                  <td className={cx(td, 'text-right font-semibold tabular-nums')}>{fmtMoney(o.total)}</td>
+                  <td className={cx(td, 'text-right whitespace-nowrap tabular-nums')}>{qty}</td>
+                  <td className={cx(td, 'text-right whitespace-nowrap tabular-nums')}>{fmtMoney(o.unitPrice)}</td>
+                  <td className={cx(td, 'text-right font-semibold whitespace-nowrap tabular-nums')}>{fmtMoney(o.total)}</td>
                 </tr>
               )
             })}
@@ -277,19 +277,19 @@ export function StayBillTable({ bill, print }: { bill: StayBill; print?: boolean
           <td colSpan={4} className={cx(td, 'text-right')}>
             {tr('Palata', 'Палата')}
           </td>
-          <td className={cx(td, 'text-right tabular-nums')}>{fmtMoney(bill.roomTotal)}</td>
+          <td className={cx(td, 'text-right whitespace-nowrap tabular-nums')}>{fmtMoney(bill.roomTotal)}</td>
         </tr>
         <tr>
           <td colSpan={4} className={cx(td, 'text-right')}>
             {tr('Xizmatlar', 'Услуги')}
           </td>
-          <td className={cx(td, 'text-right tabular-nums')}>{fmtMoney(bill.ordersTotal)}</td>
+          <td className={cx(td, 'text-right whitespace-nowrap tabular-nums')}>{fmtMoney(bill.ordersTotal)}</td>
         </tr>
         <tr>
           <td colSpan={4} className={cx(td, 'text-right text-[14px] font-bold')}>
             {tr('JAMI', 'ИТОГО')}
           </td>
-          <td className={cx(td, 'text-right text-[14px] font-bold tabular-nums')}>{fmtMoney(bill.total)}</td>
+          <td className={cx(td, 'text-right text-[14px] font-bold whitespace-nowrap tabular-nums')}>{fmtMoney(bill.total)}</td>
         </tr>
       </tfoot>
     </table>

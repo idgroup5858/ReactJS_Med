@@ -5,7 +5,7 @@ import { ResultBody, resultKind } from '@/components/domain/ResultView'
 import { PrintPage, SignLine } from '@/components/print/PrintPage'
 import { useDb } from '@/data/db'
 import { rxEndDate, stayDays, stayLocation } from '@/domain/clinic'
-import { ageYears, nowISO } from '@/domain/dates'
+import { ageYears, dateOf, nowISO } from '@/domain/dates'
 import { fmtDate, fmtDateTime, fmtPhone, patientName, shortName, staffName } from '@/domain/format'
 import { categoryLabel, diagnosisKindLabel, outcomeLabel, routeShort, sexLabel } from '@/domain/labels'
 import type { Diagnosis, ID, ISODateTime, Order, Prescription, Visit } from '@/domain/types'
@@ -86,7 +86,7 @@ export default function HistoryPrint() {
         >
           {(() => {
             const l = stayLocation(db, s)
-            const days = stayDays(s, s.dischargedAt?.slice(0, 10))
+            const days = stayDays(s, s.dischargedAt ? dateOf(s.dischargedAt) : undefined)
             return (
               <Row label={tr('Muddat', 'Период')}>
                 {fmtDate(s.admittedAt)} — {s.dischargedAt ? fmtDate(s.dischargedAt) : tr('hozirgacha', 'по настоящее время')} ({tr(`${days} kun`, `${days} дн.`)})
@@ -274,7 +274,7 @@ export default function HistoryPrint() {
           </div>
         )}
         {kind ? (
-          <ResultBody order={o} />
+          <ResultBody order={o} print />
         ) : course ? (
           <div className="text-[12px] text-slate-600">
             {tr('Seanslar', 'Сеансы')}: {o.sessions?.length ?? 0}/{o.qty}

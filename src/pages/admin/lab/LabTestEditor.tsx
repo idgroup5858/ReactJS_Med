@@ -13,23 +13,17 @@ import type { LabParam, LabTest } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { alertError, confirmDialog, toast } from '@/lib/swal'
+import { useLabNames } from '@/pages/lab/labNames'
 import { ParamModal } from './ParamModal'
+import { stableJson } from './stableJson'
 
 const EMPTY_PARAM: LabParam = { id: '', name: '', unit: '', kind: 'number', normText: '', norms: [] }
-
-/**
- * Taqqoslash uchun JSON — kalitlar tartibiga bog'liq emas: serverdan kelgan yozuvda (jsonb) ko'rsatkich
- * maydonlarining tartibi o'zgaradi, saqlangandan keyin ham "o'zgargan" bo'lib qolmasin.
- */
-const stableJson = (value: unknown) =>
-  JSON.stringify(value, (_key, v: unknown) =>
-    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
-  )
 
 /** Bitta laboratoriya shablonini tahrirlash (nomi, guruh, namuna, ko'rsatkichlar). `isNew` — hali saqlanmagan. */
 export function LabTestEditor({ test, isNew, onSaved, onDeleted }: { test: LabTest; isNew: boolean; onSaved: (id: string) => void; onDeleted: () => void }) {
   const tr = useTr()
   const loc = useLoc()
+  const ln = useLabNames()
   const db = useDb()
   const [draft, setDraft] = useState<LabTest>(() => structuredClone(test))
   const [editing, setEditing] = useState<{ index: number; param: LabParam } | null>(null)
@@ -55,7 +49,7 @@ export function LabTestEditor({ test, isNew, onSaved, onDeleted }: { test: LabTe
     const p = draft.params[i]
     const used = db.orders.some((o) => o.lab?.values[p.id] !== undefined && db.services.find((s) => s.id === o.serviceId)?.labTestId === test.id)
     const ok = await confirmDialog(
-      tr(`«${p.name}» o'chirilsinmi?`, `Удалить «${p.name}»?`),
+      tr(`«${ln.name(p)}» o'chirilsinmi?`, `Удалить «${p.name}»?`),
       used ? tr("Eski natijalarda bu ko'rsatkich blankada chiqmay qoladi.", 'В старых результатах этот показатель перестанет выводиться.') : undefined,
       tr("O'chirish", 'Удалить'),
       true,
@@ -66,7 +60,7 @@ export function LabTestEditor({ test, isNew, onSaved, onDeleted }: { test: LabTe
   const save = async () => {
     if (!draft.name.trim()) return alertError(tr('Tahlil nomini kiriting', 'Укажите название анализа'))
     if (!draft.params.length) return alertError(tr("Kamida bitta ko'rsatkich qo'shing", 'Добавьте хотя бы один показатель'))
-    const clean: LabTest = { ...draft, name: draft.name.trim(), group: draft.group.trim() || 'Прочее', sample: draft.sample.trim() || 'кровь' }
+    const clean: LabTest = { ...draft, name: draft.name.trim(), nameUz: draft.nameUz?.trim() || undefined, group: draft.group.trim() || 'Прочее', sample: draft.sample.trim() || 'кровь' }
     await runSave(async () => {
       await upsert('labTests', clean)
       toast(tr('Shablon saqlandi', 'Шаблон сохранён'))
@@ -82,7 +76,7 @@ export function LabTestEditor({ test, isNew, onSaved, onDeleted }: { test: LabTe
       )
       return
     }
-    const ok = await confirmDialog(tr(`«${test.name}» shabloni o'chirilsinmi?`, `Удалить шаблон «${test.name}»?`), undefined, tr("O'chirish", 'Удалить'), true)
+    const ok = await confirmDialog(tr(`«${ln.name(test)}» shabloni o'chirilsinmi?`, `Удалить шаблон «${test.name}»?`), undefined, tr("O'chirish", 'Удалить'), true)
     if (!ok) return
     await runDelete(async () => {
       await removeById('labTests', test.id)
@@ -96,7 +90,7 @@ export function LabTestEditor({ test, isNew, onSaved, onDeleted }: { test: LabTe
       <CardHeader
         band
         icon={FlaskConical}
-        title={isNew ? tr('Yangi tahlil shabloni', 'Новый шаблон анализа') : test.name}
+        title={isNew ? tr('Yangi tahlil shabloni', 'Новый шаблон анализа') : ln.name(test)}
         subtitle={isNew ? undefined : `ID: ${test.id} · ${tr(`${test.params.length} ta ko'rsatkich`, `показателей: ${test.params.length}`)}`}
         actions={
           <>
@@ -117,9 +111,12 @@ export function LabTestEditor({ test, isNew, onSaved, onDeleted }: { test: LabTe
         }
       />
       <CardBody className="space-y-5">
-        <div className="grid gap-3 md:grid-cols-[2fr_1fr_1fr]">
-          <Field label={tr('Nomi (blankada)', 'Название (в бланке)')} required>
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field label={tr('Nomi (blankada, ruscha)', 'Название (в бланке)')} required>
             <input className="input" value={draft.name} onChange={(e) => set('name', e.target.value)} placeholder="Общий анализ крови" />
+          </Field>
+          <Field label={tr("O'zbekcha nomi", 'Название на узбекском')} hint={tr("Ekranda ko'rinadi; bo'sh bo'lsa — ruscha nomi", 'Показывается в интерфейсе на узбекском; пусто — русское название')}>
+            <input className="input" value={draft.nameUz ?? ''} onChange={(e) => set('nameUz', e.target.value)} placeholder="Qonning umumiy tahlili" maxLength={300} />
           </Field>
           <Field label={tr('Guruh', 'Группа')}>
             <input className="input" list="lab-groups" value={draft.group} onChange={(e) => set('group', e.target.value)} />
@@ -182,9 +179,9 @@ export function LabTestEditor({ test, isNew, onSaved, onDeleted }: { test: LabTe
                     <tr key={p.id}>
                       <td className="text-xs text-slate-400 tabular-nums">{i + 1}</td>
                       <td>
-                        <div className="font-medium text-slate-800">{p.name}</div>
+                        <div className="font-medium text-slate-800">{ln.name(p)}</div>
                         <div className="text-[11px] text-slate-400">
-                          {[p.abbr, p.section, `id: ${p.id}`].filter(Boolean).join(' · ')}
+                          {[ln.name(p) !== p.name && p.name, p.abbr, p.section && ln.section(p.section), `id: ${p.id}`].filter(Boolean).join(' · ')}
                         </div>
                       </td>
                       <td>

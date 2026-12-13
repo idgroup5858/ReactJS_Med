@@ -1,12 +1,13 @@
-import { Loader2, RotateCcw, WifiOff } from 'lucide-react'
+import { Clock, Loader2, RotateCcw, WifiOff } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { errorText } from '@/api/errors'
 import { useRealtime } from '@/api/realtime'
+import { CLOCK_WARN_MS, startClockChecks, useClock } from '@/app/clock'
 import { logout, recheckSession, useSessionToken } from '@/app/session'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/misc'
 import { applyPatch, noteServerRev, openDb, refreshDb, useDbState } from '@/data/db'
-import { useTr } from '@/i18n'
+import { useTr, type Tr } from '@/i18n'
 import logoWide from '@/assets/logo-wide.png'
 
 /** jonli ulanish shuncha uzilib tursa — ogohlantirish */
@@ -18,16 +19,21 @@ const OFFLINE_POLL_MS = 30_000
  * Kirgandan keyin: baza (snapshot) yuklanguncha — kutish ekrani, xato bo'lsa — qayta urinish tugmasi. Yuklangach
  * socket ulanadi (`live`): boshqa ekrandagi o'zgarishlar patch bo'lib keladi. Chop etish sahifalarida `live={false}`
  * (bir martalik ko'rinish, ortiqcha ulanish kerak emas).
+ *
+ * Kompyuter soati server bilan solishtiriladi (`app/clock.ts`): birinchi javobgacha sahifa ko'rsatilmaydi ("bugun"
+ * noto'g'ri sana bilan chizilmasin), farq 5 daqiqadan katta bo'lsa — pastda ogohlantirish.
  */
 export function DataGate({ children, live = true }: { children: ReactNode; live?: boolean }) {
   const tr = useTr()
   const state = useDbState()
   const token = useSessionToken()
   const hasSession = token !== null
+  const clock = useClock()
 
   useEffect(() => {
     if (hasSession) void openDb()
   }, [hasSession])
+  useEffect(() => (hasSession ? startClockChecks() : undefined), [hasSession])
 
   // parol almashgach token yangilanadi — socket yangi token bilan qayta ochiladi
   const { connected } = useRealtime(live ? token : null, {
@@ -37,17 +43,30 @@ export function DataGate({ children, live = true }: { children: ReactNode; live?
   })
   const offline = useOffline(live && hasSession && state.status === 'ready' && !connected)
 
-  if (state.status === 'ready') {
+  const clockWrong = Math.abs(clock.skew) > CLOCK_WARN_MS
+  if (state.status === 'ready' && !clock.checking) {
     return (
       <>
         {children}
-        {offline && (
-          <div
-            role="status"
-            className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800 shadow-lg ring-1 ring-amber-200 print:hidden"
-          >
-            <WifiOff size={16} className="shrink-0" />
-            {tr('Jonli yangilanish uzildi — qayta ulanmoqda…', 'Нет связи с сервером — переподключение…')}
+        {(offline || clockWrong) && (
+          <div className="fixed bottom-4 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-2 print:hidden">
+            {clockWrong && (
+              <div role="alert" className="flex items-center gap-2 rounded-2xl bg-rose-50 px-4 py-2 text-sm font-medium text-rose-800 shadow-lg ring-1 ring-rose-200">
+                <Clock size={16} className="shrink-0" />
+                <span>
+                  {tr(
+                    `Kompyuter soati noto'g'ri (farq: ${skewText(tr, clock.skew)}). Dastur server vaqtidan foydalanmoqda — Windows soatini to'g'rilang.`,
+                    `Часы компьютера неверны (разница: ${skewText(tr, clock.skew)}). Программа использует время сервера — исправьте часы Windows.`,
+                  )}
+                </span>
+              </div>
+            )}
+            {offline && (
+              <div role="status" className="flex items-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800 shadow-lg ring-1 ring-amber-200">
+                <WifiOff size={16} className="shrink-0" />
+                {tr('Jonli yangilanish uzildi — qayta ulanmoqda…', 'Нет связи с сервером — переподключение…')}
+              </div>
+            )}
           </div>
         )}
       </>
@@ -87,6 +106,15 @@ export function DataGate({ children, live = true }: { children: ReactNode; live?
       </div>
     </div>
   )
+}
+
+/** Soat farqi: "7 daqiqa" / "3 soat" / "2 kun" (oldinda yoki orqada — farqi yo'q). */
+function skewText(tr: Tr, skewMs: number): string {
+  const min = Math.round(Math.abs(skewMs) / 60_000)
+  if (min < 120) return tr(`${min} daqiqa`, `${min} мин.`)
+  const hours = Math.round(min / 60)
+  if (hours < 48) return tr(`${hours} soat`, `${hours} ч.`)
+  return tr(`${Math.round(hours / 24)} kun`, `${Math.round(hours / 24)} дн.`)
 }
 
 /**

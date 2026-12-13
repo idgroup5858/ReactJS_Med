@@ -6,6 +6,7 @@ import { Modal } from '@/components/ui/Modal'
 import { normRange } from '@/domain/labNorms'
 import type { LabNorm, LabParam, Sex } from '@/domain/types'
 import { useTr } from '@/i18n'
+import { useLabNames } from '@/pages/lab/labNames'
 
 const numOrUndef = (s: string): number | undefined => {
   const t = s.trim().replace(',', '.')
@@ -41,6 +42,7 @@ const fromRow = (r: NormRow): LabNorm => {
 /** Laboratoriya ko'rsatkichini tahrirlash: nom, birlik, turi, variantlar, me'yor matni va me'yorlar (jins/yosh). */
 export function ParamModal({ param, isNew, takenIds, onClose, onSave }: { param: LabParam; isNew: boolean; takenIds: string[]; onClose: () => void; onSave: (p: LabParam) => void }) {
   const tr = useTr()
+  const ln = useLabNames()
   const [p, setP] = useState<LabParam>(param)
   const [options, setOptions] = useState((param.options ?? []).join('\n'))
   const [rows, setRows] = useState<NormRow[]>(param.norms.map(toRow))
@@ -63,6 +65,7 @@ export function ParamModal({ param, isNew, takenIds, onClose, onSave }: { param:
     onSave({
       id,
       name: p.name.trim(),
+      nameUz: p.nameUz?.trim() || undefined,
       abbr: p.abbr?.trim() || undefined,
       unit: p.unit.trim(),
       kind: p.kind,
@@ -79,8 +82,8 @@ export function ParamModal({ param, isNew, takenIds, onClose, onSave }: { param:
       onClose={onClose}
       size="lg"
       icon={SlidersHorizontal}
-      title={!isNew ? param.name : tr("Yangi ko'rsatkich", 'Новый показатель')}
-      subtitle={tr('Nomlar va me’yorlar rus tilida — blankadagidek', 'Названия и нормы — как в бланке')}
+      title={!isNew ? ln.name(param) : tr("Yangi ko'rsatkich", 'Новый показатель')}
+      subtitle={tr('Blankada ruscha nom va me’yor chiqadi; o‘zbekcha nom — ekran uchun', 'Названия и нормы — как в бланке; узбекское название — для интерфейса')}
       footer={
         <>
           {error && <span className="mr-auto text-sm text-rose-600">{error}</span>}
@@ -94,11 +97,14 @@ export function ParamModal({ param, isNew, takenIds, onClose, onSave }: { param:
       }
     >
       <div className="grid gap-3 sm:grid-cols-6">
-        <Field label={tr('Nomi', 'Название')} required className="sm:col-span-4">
+        <Field label={tr('Nomi (blankada, ruscha)', 'Название (в бланке)')} required className="sm:col-span-4">
           <input className="input" value={p.name} onChange={(e) => set('name', e.target.value)} placeholder="Гемоглобин" autoFocus />
         </Field>
         <Field label={tr('Qisqartma', 'Аббревиатура')} className="sm:col-span-2">
           <input className="input" value={p.abbr ?? ''} onChange={(e) => set('abbr', e.target.value)} placeholder="HGB" />
+        </Field>
+        <Field label={tr("O'zbekcha nomi", 'Название на узбекском')} hint={tr("bo'sh bo'lsa — ruscha nomi ko'rinadi", 'пусто — показывается русское')} className="sm:col-span-6">
+          <input className="input" value={p.nameUz ?? ''} onChange={(e) => set('nameUz', e.target.value)} placeholder="Gemoglobin" maxLength={300} />
         </Field>
         <Field label="ID" hint={tr('natijalar shu kalit bilan saqlanadi', 'ключ хранения результата')} className="sm:col-span-2">
           <input className="input font-mono" value={p.id} onChange={(e) => set('id', e.target.value)} disabled={!isNew} />

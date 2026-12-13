@@ -8,8 +8,8 @@ import { downloadCsv } from '@/pages/admin/reports/csv'
 /** "2026-12" → "2026-11" / "2027-01" */
 export function shiftMonth(month: string, delta: number): string {
   const [y, m] = month.split('-').map(Number)
-  const d = new Date(y, m - 1 + delta, 1)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  const index = y * 12 + (m - 1) + delta
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
 }
 
 /** Ulush oladigan asoslar — rol bo'yicha (nol bo'lsa ham ko'rsatiladi). */

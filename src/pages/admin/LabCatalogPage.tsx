@@ -10,14 +10,16 @@ import { norm } from '@/domain/format'
 import type { LabTest } from '@/domain/types'
 import { useTr } from '@/i18n'
 import { LAB_GROUPS } from '@/data/labGroups'
+import { labSearchText, useLabNames } from '@/pages/lab/labNames'
 import { LabTestEditor } from './lab/LabTestEditor'
 import { ProtocolsView } from './lab/ProtocolsView'
 
 type Tab = 'lab' | 'protocols'
 
-/** Admin: laboratoriya natija shablonlari (tahrirlanadi) va UZI/EKG protokol shablonlari (ko'rish). */
+/** Admin: laboratoriya natija shablonlari va UZI/EKG protokol shablonlari (ikkalasi ham tahrirlanadi). */
 export default function LabCatalogPage() {
   const tr = useTr()
+  const ln = useLabNames()
   const db = useDb()
   const [tab, setTab] = useState<Tab>('lab')
   const [q, setQ] = useState('')
@@ -25,7 +27,7 @@ export default function LabCatalogPage() {
   const [draft, setDraft] = useState<LabTest | null>(null)
 
   const needle = norm(q)
-  const tests = db.labTests.filter((t) => !needle || norm(`${t.name} ${t.group} ${t.id} ${t.params.map((p) => `${p.name} ${p.abbr ?? ''}`).join(' ')}`).includes(needle))
+  const tests = db.labTests.filter((t) => !needle || labSearchText(t).includes(needle))
   const groupOrder = [...LAB_GROUPS, ...new Set(db.labTests.map((t) => t.group).filter((g) => !LAB_GROUPS.includes(g)))]
   const grouped = groupOrder.map((g) => ({ group: g, tests: tests.filter((t) => t.group === g) })).filter((g) => g.tests.length)
   const linked = (id: string) => db.services.filter((s) => s.labTestId === id).length
@@ -74,7 +76,7 @@ export default function LabCatalogPage() {
               {grouped.length ? (
                 grouped.map((g) => (
                   <div key={g.group}>
-                    <div className="sticky top-0 z-[1] bg-slate-50/95 px-4 py-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase backdrop-blur">{g.group}</div>
+                    <div className="sticky top-0 z-[1] bg-slate-50/95 px-4 py-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase backdrop-blur">{ln.group(g.group)}</div>
                     <ul>
                       {g.tests.map((t) => {
                         const active = !draft && t.id === sel
@@ -89,7 +91,7 @@ export default function LabCatalogPage() {
                               }}
                               className={cx('flex w-full cursor-pointer items-center gap-2 px-4 py-2 text-left text-sm transition', active ? 'bg-sky-soft' : 'hover:bg-slate-50')}
                             >
-                              <span className={cx('flex-1', active ? 'font-semibold text-brand-900' : 'text-slate-700')}>{t.name}</span>
+                              <span className={cx('flex-1', active ? 'font-semibold text-brand-900' : 'text-slate-700')}>{ln.name(t)}</span>
                               {!n && <span className="size-1.5 rounded-full bg-amber-400" title={tr("Xizmatga bog'lanmagan", 'Не привязан к услуге')} />}
                               <span className="text-xs text-slate-400 tabular-nums">{t.params.length}</span>
                             </button>

@@ -1,6 +1,6 @@
 /**
  * MKB-10 (XKT-10) — klinikada ko'p uchraydigan tashxislar (UI bosqichi uchun ~170 ta).
- * To'liq ro'yxat (~14 000) backend bosqichida bazadan olinadi.
+ * O'zbekcha nomi bilan; to'liq ro'yxat (~14 600, rus tilida) — serverda: `GET /api/icd10` (IcdPicker).
  */
 export interface IcdItem {
   code: string

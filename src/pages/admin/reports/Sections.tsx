@@ -30,10 +30,12 @@ import { Avatar, EmptyState, StatTile } from '@/components/ui/misc'
 import { Tabs } from '@/components/ui/Tabs'
 import { useDb } from '@/data/db'
 import { categoryOrder, isBuiltinCategory } from '@/domain/categories'
+import { clinicParts } from '@/domain/dates'
 import { fmtDateLong, fmtMoney, fmtSum } from '@/domain/format'
 import { categoryLabel, outcomeLabel, payMethodLabel } from '@/domain/labels'
 import type { ServiceCategory } from '@/domain/types'
 import { useLang, useLoc, useTr } from '@/i18n'
+import { labGroupName } from '@/pages/lab/labNames'
 import { Money } from '../shared/Money'
 import { downloadCsv } from './csv'
 import { fmtHours, pct } from './period'
@@ -86,7 +88,7 @@ export function RevenueSection({ period }: { period: Period }) {
       // bir kun — soatlar bo'yicha
       const hours = Array.from({ length: 14 }, (_, i) => i + 7)
       bars = hours.map((h) => {
-        const list = pays.filter((x) => new Date(x.createdAt).getHours() === h)
+        const list = pays.filter((x) => clinicParts(x.createdAt).hh === h)
         return { key: String(h), label: `${h}:00`, value: list.reduce((s, x) => s + x.amount, 0), title: `${h}:00–${h + 1}:00`, count: list.length }
       })
     }
@@ -669,6 +671,7 @@ export function NursesSection({ period }: { period: Period }) {
 
 export function ExecSection({ period }: { period: Period }) {
   const tr = useTr()
+  const lang = useLang()
   const db = useDb()
   const { rows, labGroups } = useMemo(() => execStats(db, period), [db, period])
 
@@ -726,7 +729,7 @@ export function ExecSection({ period }: { period: Period }) {
       <Card>
         <CardHeader icon={FlaskConical} title={tr("Tahlillar guruhlar bo'yicha", 'Анализы по группам')} subtitle={tr('Laboratoriya va IFA', 'Лаборатория и ИФА')} />
         <CardBody>
-          <HBarList items={labGroups.map((g) => ({ key: g.group, label: g.group, value: g.count }))} format={(v) => v} emptyText={tr("Bu davrda tahlil yo'q", 'За период анализов нет')} />
+          <HBarList items={labGroups.map((g) => ({ key: g.group, label: labGroupName(g.group, lang), value: g.count }))} format={(v) => v} emptyText={tr("Bu davrda tahlil yo'q", 'За период анализов нет')} />
         </CardBody>
       </Card>
     </div>

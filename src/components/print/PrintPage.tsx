@@ -73,13 +73,16 @@ export function ClinicHeader() {
   )
 }
 
-/** Imzo qatori: "Vrach: ________ Karimov B.A." */
+/**
+ * Imzo qatori: "Vrach: ________ Karimov B.A.". Tor ustunda (ikki ustunli imzolar) yorliq va ism qatorga bo'linmaydi —
+ * faqat chiziq qisqaradi.
+ */
 export function SignLine({ label, name }: { label: string; name?: string }) {
   return (
     <div className="flex items-end gap-3 text-[12.5px]">
-      <span className="font-semibold">{label}:</span>
-      <span className="mb-0.5 h-px w-40 bg-slate-400" />
-      <span>{name}</span>
+      <span className="shrink-0 font-semibold whitespace-nowrap">{label}:</span>
+      <span className="mb-0.5 h-px w-40 min-w-10 shrink bg-slate-400" />
+      {name && <span className="shrink-0 whitespace-nowrap">{name}</span>}
     </div>
   )
 }

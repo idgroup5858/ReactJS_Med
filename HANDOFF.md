@@ -1,43 +1,37 @@
 # XORAZM VITA MED: qolgan ishlar (sessiyalar orasida davom ettirish uchun)
 
-Yangilangan: 2026-12-12, 08:20. Loyihalar: frontend `c:\BACKEND APPS\ReactJS_Med`, backend `c:\BACKEND APPS\NestJS_Med`
-(ikkalasi ham git emas).
+Yangilangan: 2026-12-13. Loyihalar: frontend `c:\BACKEND APPS\ReactJS_Med`, backend `c:\BACKEND APPS\NestJS_Med`.
 
-## 1. Hozirgi holat: agentlar foydalanuvchi so'rovi bilan to'xtatilgan
+## 1. Hozirgi holat: 6 yo'nalish yozilgan, bazali testlar qolgan
 
-Workflow `wf_c08369af-db7` 08:18 da to'xtatildi. U 08:09 da boshlangan edi. Hech bir agent ishini tugatmagan va
-`journal.jsonl` da natija yo'q.
+2026-12-13 sessiyasida 6 yo'nalishning hammasi yozib tugatildi (2-bo'lim). Tekshiruvlar natijasi:
 
-To'xtagan paytdagi holat:
+- **frontend:** `tsc` — 0 xato; `oxlint` — faqat avvaldan bor 14 ta ogohlantirish; `npm run build` — o'tdi;
+- **backend:** `sync:domain` — farq yo'q; `tsc` — 0 xato; `jest` — 9 to'plam, 122 test o'tdi; `nest build` — MKB-10
+  JSON `dist/icd10/` ga nusxalanadi.
 
-- **frontend** `npx tsc -p tsconfig.app.json --noEmit` — 0 xato;
-- **backend** `npx tsc --noEmit` (domain sync qilinmagan) — 0 xato;
-- **dev serverlar** (3077, 5177) o'chirilmagan;
-- **test bazasi qulfi** yo'q.
+**Hali o'tkazilmagan:** `npm run test:db` va migratsiya tekshiruvi. Sabab: `NestJS_Med/.env` yo'q (DB paroli, JWT
+kaliti). Quyidagi e2e testlar yozilgan, lekin bazada hali ishga tushirilmagan:
+`test/idempotency.e2e-spec.ts`, `test/icd10.e2e-spec.ts`, `test/auth.e2e-spec.ts` (qurilma cookie'si),
+`test/admin.e2e-spec.ts` (protokol qoidalari, `in_use: orders`).
 
-To'xtagan paytda yarim qilingan ishlar:
-
-| Yo'nalish | O'zgargan fayllar | Holati |
+| Yo'nalish | Holati | Asosiy fayllar |
 | --- | --- | --- |
-| idem | — | boshlanmagan, faqat o'qilgan |
-| proto | — | boshlanmagan, faqat o'qilgan |
-| icd | faqat scratchpad: `icd-tools/*.cjs`, yuklamalar `icd-src-*`, `icd-work` | ma'lumot tekshirilayotgan edi, loyihada o'zgarish yo'q |
-| labuz | backend `src/clinic/dto/admin.dto.ts` (`nameUz` DTO), `src/database/entities/catalog.entities.ts` (`nameUz` ustun); frontend `src/domain/types.ts` (`nameUz`) | turlar va DTO tayyor; seed tarjimalari va ekranda ko'rsatish qilinmagan |
-| tz | frontend `src/domain/dates.ts` (qayta yozilgan), `src/domain/clinic.ts`; backend `src/common/clinic-time.spec.ts` | yarim: `format.ts`, sahifalar, `clock.ts`, `DataGate` qilinmagan; `sync:domain` qilinmagan |
-| authui | backend `src/auth/device-cookie.ts` (+ spec), `login-attempts.ts` (+ spec), `auth.service.ts`, `auth.controller.ts` | qurilma cookie'si yozilayotgan edi (tekshirilmagan, e2e yo'q); `Field`/jins tugmalari va `StayBillPrint` qilinmagan |
+| idem | tayyor | backend `src/store/idempotency.ts`, `store.service.ts`, `IdempotencyKeyRow`; frontend `src/api/http.ts` |
+| tz | tayyor | `src/domain/dates.ts`, `format.ts`, `src/app/clock.ts`, `DataGate`; backend `seed/demo.ts`, `clinic-time.spec.ts` |
+| icd | tayyor | backend `src/icd10/` (14 634 kod; U07.3–U07.9 bo'sh o'rinlari olib tashlangan); frontend `IcdPicker` |
+| proto | tayyor | umumiy qoidalar `src/domain/protocols.ts`; frontend `ProtocolsView`, `ProtocolEditor`, `ProtocolFieldModal`; backend `admin.service.ts` |
+| labuz | tayyor | backend `seed/labNamesUz.ts`; frontend `src/pages/lab/labNames.ts`, admin muharrirlari, natija sahifalari |
+| authui | tayyor | backend `device-cookie.ts`, `login-attempts.ts`; frontend `Field` (`group`), `RadioGroup`, `StayBillPrint` |
 
-Davom ettirishdan oldin yarim o'zgargan fayllarni o'qib chiqing (4-bo'lim).
+Qo'shimcha o'zgarishlar:
+- `scripts/sync-domain.cjs` qator oxirini (CRLF) saqlaydi. Endi Windows'da ham "Hammasi bir xil" deydi.
+- Protokol maydoni ID sida nuqta bo'lmaydi. Shuning uchun `test/admin.e2e-spec.ts` dagi `tr.size` va `tr.echo`
+  `tr_size` va `tr_echo` ga almashtirildi.
 
-**Ehtiyot bo'ling:** Vite dev server frontend manbasini to'g'ridan-to'g'ri beradi. Shuning uchun `dates.ts` va
-`clinic.ts` dagi yarim o'zgarishlar 5177 dagi UI da hozir ham ishlaydi.
+## 2. Yo'nalishlar tavsifi (6 ta, hammasi yozilgan)
 
-## 2. Qolgan ishlar ro'yxati (6 yo'nalish)
-
-Har bir yo'nalishning to'liq topshirig'i (dizayn, fayllar, testlar) workflow skriptida turibdi:
-`C:\Users\iD_GROUP\.claude\projects\c--BACKEND-APPS-ReactJS-Med\6d90e8d5-cf21-472a-be92-0c1219468b8f\workflows\scripts\med-remaining-impl-wf_c08369af-db7.js`
-
-Har bir agent faqat o'z fayllarini o'zgartiradi. Boshqa fayldagi kerakli o'zgarishni natijasidagi `requests`
-ro'yxatiga yozadi.
+Quyida — har bir yo'nalish nima qilishi kerakligi (dizayn). Hammasi 2026-12-13 da yozilgan (1-bo'lim).
 
 ### idem: takroriy so'rovdan himoya
 
@@ -136,12 +130,9 @@ aylantiriladi.
 - `1797040000000-LabTestNameUz.ts`;
 - `1797050000000-IdempotencyKeys.ts`.
 
-**Hujjatlar:** `NestJS_Med/README.md` va `API.md` rejalashtirilgan dizayn bo'yicha oldindan yangilangan.
-Agentlar natijasi bilan solishtirib chiqish kerak:
-- limitlar;
-- cookie nomi;
-- `GET /icd10` javob shakli;
-- protokol qoidalari.
+**Hujjatlar:** `NestJS_Med/README.md` va `API.md` 2026-12-13 da kod bilan solishtirildi (limitlar, cookie nomi,
+`GET /icd10` javob shakli, protokol qoidalari — mos). `API.md` da takroriy so'rov kaliti qachon qayta ishlatilishi
+aniqlashtirildi.
 
 **Bundan oldingi ishlar (tugagan):** UI to'liq backendga ulangan va tekshirilgan. Topilgan xatolar tuzatilgan.
 Eng so'nggi tekshiruvlar natijasi:
@@ -149,80 +140,40 @@ Eng so'nggi tekshiruvlar natijasi:
 - unit 14/14;
 - tsc va lint toza.
 
-## 4. Yangi sessiyada davom ettirish (agar bu sessiya yopilgan bo'lsa)
+## 4. Yangi sessiyada davom ettirish
 
-Claude'ga ayting: **"HANDOFF.md dagi qolgan ishlarni davom ettir"**.
+Claude'ga ayting: **"HANDOFF.md dagi qolgan ishlarni davom ettir"**. 5-bo'limdan boshlanadi.
 
-### 1-qadam. Agentlar holatini aniqlash
-
-Workflow natijalari faylda:
-`C:\Users\iD_GROUP\.claude\projects\c--BACKEND-APPS-ReactJS-Med\6d90e8d5-cf21-472a-be92-0c1219468b8f\subagents\workflows\wf_c08369af-db7\journal.jsonl`
-
-- Tugagan agentning natijasi shu yerda yoziladi: `summary`, `filesChanged`, `requests`, `openIssues`.
-- Har bir agentning to'liq yozishmasi o'sha papkadagi `agent-<id>.jsonl` fayllarida.
-- Agentlar id'si:
-
-  | Yo'nalish | Agent id |
-  | --- | --- |
-  | idem | `a5eca4eba603cd7e4` |
-  | tz | `a79fda676583dd742` |
-  | icd | `a99764e4b445baed8` |
-  | proto | `a9713702cdc885125` |
-  | labuz | `a16a59f9df21cea22` |
-  | authui | `a5b7d2d32f36b1c2c` |
-
-Workflow'ni `resumeFromRunId` bilan davom ettirish faqat o'sha sessiyada ishlaydi. Yangi sessiyada tugamagan
-yo'nalishlarni yangi workflow bilan qayta bering: o'sha skriptdagi topshiriq va "fayl egaligi" qoidasi bilan.
-Topshiriqqa "avvalgi urinish yarim qolgan, mavjud o'zgarishlarni o'qib, tugating" deb qo'shing.
-
-### 2-qadam. Yarim qolgan o'zgarishlarni tekshirish
-
-Frontend:
+Tekshiruv buyruqlari:
 
 ```
-cd "c:\BACKEND APPS\ReactJS_Med"; npx tsc -p tsconfig.app.json --noEmit; npx oxlint
-```
-
-Backend:
-
-```
-cd "c:\BACKEND APPS\NestJS_Med"; npm run sync:domain; npx tsc --noEmit -p tsconfig.json; npx jest
+cd "c:\BACKEND APPS\ReactJS_Med"; npx tsc -p tsconfig.app.json --noEmit; npx oxlint; npm run build
+cd "c:\BACKEND APPS\NestJS_Med"; npm run sync:domain; npx tsc --noEmit -p tsconfig.json; npx jest; npm run test:db
 ```
 
 Test bazasi qulfi qolib ketgan bo'lsa, o'chiring: `...\scratchpad\testdb.lock`.
 
-## 5. Implementatsiyadan keyingi bosqichlar (hali qilinmagan)
+## 5. Keyingi bosqichlar
 
-1. **Agentlarning `requests` ro'yxatini bajarish.** Bu ularning fayllaridan tashqaridagi kerakli o'zgarishlar.
-   Masalan:
-   - boshqa sahifalardagi `<Field group>`;
-   - `admin.service.ts` va `auth.service.ts` dagi takroriy-so'rov tuzatishlari;
-   - boshqa fayllardagi vaqt zonasi o'zgarishlari.
-2. **To'liq tekshiruvlar:**
-   - frontend: `npx tsc -p tsconfig.app.json --noEmit`, `npx oxlint`, `npm run build`;
-   - backend: `npm run sync:domain`, `npx tsc --noEmit`, `npx jest`, `npm run test:db` (hammasi o'tishi kerak).
-3. **Serverlarni qayta ishga tushirish:**
-   - backend: `npm run build`, keyin `node dist/main.js` (port 3077). Yangi migratsiyalar `med` bazasiga o'zi
+1. **`NestJS_Med/.env` ni yaratish** (foydalanuvchi): `DB_PASSWORD`, `JWT_SECRET` va boshqa `DB_*`. Keyin:
+   - `npm run test:db` (hammasi o'tishi kerak);
+   - `npm run migration:generate -- src/database/migrations/Check`: yangi fayl chiqmasligi kerak, chiqsa o'chiring.
+2. **Serverlarni qayta ishga tushirish:**
+   - backend: `npm run build`, keyin `node dist/main.js` (port 3000). Yangi migratsiyalar `med` bazasiga o'zi
      qo'llanadi.
    - frontend: `npm run dev` (port 5177).
-4. **Demoni yangilash:** admin bilan `POST /api/demo/reset`. Hamma demo xodim paroli `1234` (admin, qabul2,
+3. **Demoni yangilash:** admin bilan `POST /api/demo/reset`. Hamma demo xodim paroli `1234` (admin, qabul2,
    terapevt, fizio, massaj, hamshira1 ...). Kirishni tekshiring.
-5. **Tekshiruv workflow'i** (3 ta agent):
-   - backend kodini tanqidiy ko'rib chiqish;
-   - frontend kodini tanqidiy ko'rib chiqish;
-   - brauzerda jonli test. Playwright va Edge yordamchilari: `...\scratchpad\e2e\lib.cjs`.
-
-   Jonli test ssenariylari:
-   - MKB-10 qidiruvi (vrach qabulida);
-   - protokol shablonini yaratish, tahrirlash, o'chirish va UZI sahifasida ishlatish;
-   - tahlil nomlari uz/ru tillarida;
+4. **Brauzerda jonli test.** Ssenariylar:
+   - MKB-10 qidiruvi (vrach qabulida): `I10`, `Ш10`, `гиперт`, o'zbekcha `gastrit`;
+   - protokol shablonini yaratish, nusxa olish, tahrirlash, o'chirish va UZI sahifasida ishlatish;
+   - tahlil nomlari uz/ru tillarida; admin muharririda «O'zbekcha nomi»;
    - jins radio guruhi;
-   - boshqa vaqt zonasidagi brauzer (`timezoneId`) va noto'g'ri soat (ogohlantirish chiqishi);
-   - takroriy so'rov: javobni Playwright route bilan uzib, faqat bitta yozuv yaratilganini tekshirish;
+   - boshqa vaqt zonasidagi brauzer va noto'g'ri soat (ogohlantirish chiqishi);
+   - takroriy so'rov: javobni uzib, faqat bitta yozuv yaratilganini tekshirish;
    - qurilma cookie'si va bloklash;
    - `StayBillPrint` chop etish ko'rinishi.
-6. **Topilgan xatolarni tuzatish** va tekshiruvlarni qayta o'tkazish.
-7. **README.md va API.md ni haqiqiy kod bilan solishtirib to'g'rilash** (3-bo'limga qarang).
+5. **Topilgan xatolarni tuzatish** va tekshiruvlarni qayta o'tkazish.
 
 ## 6. Muhim eslatmalar
 
