@@ -1,4 +1,4 @@
-import { KeyRound, Phone, Stethoscope, UserCog, UserPlus, Users } from 'lucide-react'
+import { KeyRound, Phone, ScanFace, Stethoscope, UserCog, UserPlus, Users } from 'lucide-react'
 import { ActionButton } from '@/components/ui/ActionButton'
 import { useMemo, useState } from 'react'
 import { useMe } from '@/app/session'
@@ -120,6 +120,11 @@ export default function StaffPage() {
                             <div className="flex items-center gap-1.5 font-medium text-slate-800">
                               <span className="truncate">{s.fullName}</span>
                               {isMe && <Badge tone="blue">{tr('Siz', 'Вы')}</Badge>}
+                              {s.faceId && (
+                                <Badge tone="aqua" icon={ScanFace}>
+                                  FaceID
+                                </Badge>
+                              )}
                             </div>
                             {s.specialty && <div className="truncate text-xs text-slate-500">{loc(s.specialty)}</div>}
                           </div>

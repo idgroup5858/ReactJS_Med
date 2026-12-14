@@ -35,6 +35,9 @@ export function ShiftCard({
   const [note, setNote] = useState('')
   // ochish va yopish bir vaqtda ko'rinmaydi — bitta busy yetadi
   const [busy, run] = useBusy()
+  // FaceID — faqat shu hamshiraga belgilangan bo'lsa (umumiy tugma ham yoqilgan bo'lishi kerak)
+  // (sessiyadagi yozuv eskirgan bo'lishi mumkin — admin belgini keyin qo'ygan bo'lsa; snapshot'dagisi yangi)
+  const faceIdOn = !!db.settings.faceIdRequired && !!(db.staff.find((s) => s.id === me.id) ?? me).faceId
 
   const others = db.shifts
     .filter((s) => !s.closedAt && s.nurseId !== me.id)
@@ -70,7 +73,7 @@ export function ShiftCard({
                 'Придя на работу, откройте смену — после этого можно отмечать задачи. Уходя, закройте смену.',
               )}
             </div>
-            {db.settings.faceIdRequired && (
+            {faceIdOn && (
               <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1 text-[12.5px] font-medium ring-1 ring-white/20">
                 <ScanFace size={14} />
                 {tr('FaceID: avval terminalda «Kirish» bosing — keyin 10 daqiqa ichida smenani oching', 'FaceID: сначала нажмите «Вход» на терминале — затем откройте смену в течение 10 минут')}
@@ -169,7 +172,7 @@ export function ShiftCard({
           </>
         }
       >
-        {db.settings.faceIdRequired && (
+        {faceIdOn && (
           <div className="mb-3 flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] font-medium text-amber-800 ring-1 ring-amber-200">
             <ScanFace size={15} className="shrink-0" />
             {tr('FaceID: avval terminalda «Chiqish» bosing — keyin 10 daqiqa ichida smenani yoping', 'FaceID: сначала нажмите «Выход» на терминале — затем закройте смену в течение 10 минут')}

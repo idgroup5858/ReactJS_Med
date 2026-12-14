@@ -1,4 +1,4 @@
-import { BedDouble, FlaskConical, HeartPulse, Loader2, Lock, LogIn, ScanFace, ShieldCheck, Stethoscope, User } from 'lucide-react'
+import { BedDouble, FlaskConical, HeartPulse, Loader2, Lock, LogIn, ShieldCheck, Stethoscope, User } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { errorText } from '@/api/errors'
@@ -160,15 +160,6 @@ export default function LoginPage() {
                     <input className="input pl-9" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
                   </div>
                 </Field>
-                {info?.faceIdRequired && (
-                  <div className="flex items-start gap-2.5 rounded-xl bg-sky-soft px-3.5 py-2.5 text-[12.5px] text-slate-600">
-                    <ScanFace size={16} className="mt-0.5 shrink-0 text-brand-600" />
-                    {tr(
-                      "FaceID yoqilgan: avval terminalda «Kirish» tugmasini bosib, yuzingizni ko'rsating — keyin login va parol bilan kiring.",
-                      'Включён FaceID: сначала нажмите «Вход» на терминале и покажите лицо — затем войдите по логину и паролю.',
-                    )}
-                  </div>
-                )}
                 <Button type="submit" variant="primary" size="lg" icon={LogIn} block loading={busy && !quickId} disabled={busy}>
                   {tr('Kirish', 'Войти')}
                 </Button>

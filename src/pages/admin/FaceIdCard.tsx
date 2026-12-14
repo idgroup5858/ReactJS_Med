@@ -62,8 +62,8 @@ export function FaceIdCard({ enabled, onChange }: { enabled: boolean; onChange: 
     const s = db.staff.find((x) => x.id === id)
     return s ? shortName(s.fullName) : id
   }
-  // FaceID yoqilsa tizimga kira olmaydiganlar: tabel raqamisiz faol xodimlar (administrator tekshirilmaydi)
-  const noNumber = db.staff.filter((s) => s.active && s.role !== 'admin' && s.employeeNo == null)
+  // tekshiriladiganlar: Xodimlar bo'limida «FaceID bilan kirish» belgilangan faol xodimlar (administrator tekshirilmaydi)
+  const flagged = db.staff.filter((s) => s.active && s.faceId && s.role !== 'admin')
   const seen = state?.hrSeenAt ?? null
   const alive = !!seen && now - Date.parse(seen) <= HR_ALIVE_MS
   const serverUrl = SERVER_URL || window.location.origin
@@ -114,32 +114,36 @@ export function FaceIdCard({ enabled, onChange }: { enabled: boolean; onChange: 
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3.5">
           <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={enabled} onChange={(e) => onChange(e.target.checked)} />
           <span>
-            <span className="block text-sm font-semibold text-brand-950">{tr("Tizimga faqat FaceID terminalidan o'tib kirish", 'Вход в систему только после терминала FaceID')}</span>
+            <span className="block text-sm font-semibold text-brand-950">{tr('FaceID tekshiruvi (umumiy tugma)', 'Проверка FaceID (общий переключатель)')}</span>
             <span className="mt-1 block text-[12.5px] leading-relaxed text-slate-500">
               {tr(
-                "Xodim (administratordan tashqari) terminalda «Kirish» bosgandan keyin 16 soat ichida login va parol bilan kiradi. Hamshira smenani «Kirish» dan, yopishni «Chiqish» dan keyin 10 daqiqa ichida qiladi. Terminal yoki HR ishlamay qolsa — shu yerda o'chiring.",
-                'Сотрудник (кроме администратора) входит по логину и паролю в течение 16 часов после «Вход» на терминале. Медсестра открывает смену в течение 10 минут после «Вход», закрывает — после «Выход». Если терминал или HR не работает — выключите здесь.',
+                "Faqat Xodimlar bo'limida «FaceID bilan kirish» belgilangan xodimlar tekshiriladi: terminalda «Kirish» bosgandan keyin 16 soat ichida login va parol bilan kiradi. Hamshira smenani «Kirish» dan, yopishni «Chiqish» dan keyin 10 daqiqa ichida qiladi. Terminal yoki HR ishlamay qolsa — shu yerda o'chiring: hech kim tekshirilmaydi.",
+                'Проверяются только сотрудники с отметкой «Вход через FaceID» (раздел «Сотрудники»): входят по логину и паролю в течение 16 часов после «Вход» на терминале. Медсестра открывает смену в течение 10 минут после «Вход», закрывает — после «Выход». Если терминал или HR не работает — выключите здесь: никто не проверяется.',
               )}
             </span>
           </span>
         </label>
 
-        {enabled && (noNumber.length > 0 || !alive) && (
+        <div className="flex items-start gap-2.5 rounded-xl bg-sky-soft px-3.5 py-2.5 text-[12.5px] text-slate-600">
+          <ScanFace size={16} className="mt-0.5 shrink-0 text-brand-600" />
+          {flagged.length > 0 ? (
+            <div>
+              <span className="font-semibold text-brand-950">{tr(`FaceID belgilangan: ${flagged.length}`, `С отметкой FaceID: ${flagged.length}`)}</span> —{' '}
+              {flagged
+                .slice(0, 8)
+                .map((s) => shortName(s.fullName))
+                .join(', ')}
+              {flagged.length > 8 && ' …'}
+            </div>
+          ) : (
+            <div>{tr("Hali hech kimga belgilanmagan — Xodimlar → xodim oynasida «FaceID bilan kirish» ni yoqing (tabel raqami bilan).", 'Пока ни у кого нет отметки — включите «Вход через FaceID» в окне сотрудника (раздел «Сотрудники», с табельным номером).')}</div>
+          )}
+        </div>
+
+        {enabled && flagged.length > 0 && !alive && (
           <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12.5px] text-amber-800">
             <TriangleAlert size={16} className="mt-0.5 shrink-0" />
-            <div className="space-y-1">
-              {!alive && <div>{tr("HR tizimi hozir ulanmagan — xodimlarning terminal o'tishlari kelmaydi va ular tizimga kira olmaydi.", 'HR сейчас не подключён — проходы через терминал не поступают, сотрудники не смогут войти.')}</div>}
-              {noNumber.length > 0 && (
-                <div>
-                  {tr(`Tabel raqami kiritilmagan (${noNumber.length}) — ular tizimga kira olmaydi:`, `Не указан табельный номер (${noNumber.length}) — они не смогут войти:`)}{' '}
-                  {noNumber
-                    .slice(0, 6)
-                    .map((s) => shortName(s.fullName))
-                    .join(', ')}
-                  {noNumber.length > 6 && ' …'} {tr('(Xodimlar bo\'limida)', '(в разделе «Сотрудники»)')}
-                </div>
-              )}
-            </div>
+            {tr("HR tizimi hozir ulanmagan — terminal o'tishlari kelmaydi, FaceID belgilangan xodimlar tizimga kira olmaydi.", 'HR сейчас не подключён — проходы не поступают, сотрудники с отметкой FaceID не смогут войти.')}
           </div>
         )}
 

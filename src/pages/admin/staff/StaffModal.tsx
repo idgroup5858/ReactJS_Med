@@ -1,7 +1,8 @@
-import { Eye, EyeOff, Save, UserCog } from 'lucide-react'
+import { Eye, EyeOff, Save, ScanFace, UserCog } from 'lucide-react'
 import { useState } from 'react'
 import { renewToken, withTokenRenewal } from '@/app/session'
 import { Button } from '@/components/ui/Button'
+import { cx } from '@/components/ui/cx'
 import { Field } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Modal'
 import { cleanPercents, saveStaff } from '@/data/actions'
@@ -18,6 +19,7 @@ import { useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
 import { parsePercentDraft, toPercentDraft, type PercentDraft } from '../shared/percentDraft'
 import { ReferralPercentsGrid } from '../shared/ReferralPercentsGrid'
+import { Switch } from '../shared/Switch'
 
 interface Form {
   fullName: string
@@ -30,6 +32,8 @@ interface Form {
   cabinet: string
   /** tabel raqami (FaceID terminali) — faqat raqam, bo'sh — yo'q */
   employeeNo: string
+  /** FaceID bilan kirish — tabel raqamisiz va adminga qo'yilmaydi */
+  faceId: boolean
   consultPrice: string
   sharePercent: string
   /** yo'llanma ulushi — toifa bo'yicha (bo'sh — standart) */
@@ -58,6 +62,7 @@ export function StaffModal({ open, onClose, staff, meId, defaultRole }: { open: 
     specialtyId: staff?.specialtyId,
     cabinet: staff?.cabinet ?? '',
     employeeNo: staff?.employeeNo != null ? String(staff.employeeNo) : '',
+    faceId: !!staff?.faceId,
     consultPrice: staff?.consultPrice != null ? String(staff.consultPrice) : '',
     sharePercent: staff?.sharePercent != null ? String(staff.sharePercent) : '',
     referral: toPercentDraft(staff?.referralPercents),
@@ -96,6 +101,10 @@ export function StaffModal({ open, onClose, staff, meId, defaultRole }: { open: 
   }
   const valid = Object.values(errors).every((e) => !e)
   const err = (k: keyof typeof errors) => (tried ? errors[k] : undefined)
+  // FaceID — terminal xodimni tabel raqami bilan yuboradi; admin tekshirilmaydi (avariyada FaceID ni o'chira olsin)
+  const role = isSelf ? staff.role : form.role
+  const faceIdBlock = role === 'admin' ? 'admin' : employeeNo === undefined ? 'no-number' : undefined
+  const faceIdOn = form.faceId && !faceIdBlock
 
   const isDoctor = form.role === 'doctor'
   const shareDefault = SHARE_ROLES.includes(form.role)
@@ -116,6 +125,7 @@ export function StaffModal({ open, onClose, staff, meId, defaultRole }: { open: 
       specialty: spec ? { ...spec.name } : undefined,
       cabinet: form.cabinet.trim() || undefined,
       employeeNo,
+      faceId: faceIdOn || undefined,
       consultPrice: isDoctor && form.consultPrice.replace(/\D/g, '') !== '' ? price : undefined,
       sharePercent: shareNum,
       referralPercents: cleanPercents(referral.percents),
@@ -194,17 +204,32 @@ export function StaffModal({ open, onClose, staff, meId, defaultRole }: { open: 
         <Field label={tr('Kabinet', 'Кабинет')}>
           <input className="input" value={form.cabinet} onChange={(e) => set('cabinet', e.target.value)} placeholder="101" />
         </Field>
-        <Field
-          label={tr('Tabel raqami (FaceID)', 'Табельный номер (FaceID)')}
-          error={err('employeeNo')}
-          hint={
-            db.settings.faceIdRequired && form.role !== 'admin' && !form.employeeNo
-              ? tr("FaceID yoqilgan — raqamsiz xodim tizimga kira olmaydi", 'FaceID включён — без номера сотрудник не сможет войти')
-              : tr('Terminal va HR tizimidagi raqam bilan bir xil', 'Как в терминале и в системе HR')
-          }
-        >
+        <Field label={tr('Tabel raqami (FaceID)', 'Табельный номер (FaceID)')} error={err('employeeNo')} hint={tr('Terminal va HR tizimidagi raqam bilan bir xil', 'Как в терминале и в системе HR')}>
           <input className="input tabular-nums" inputMode="numeric" value={form.employeeNo} onChange={(e) => set('employeeNo', e.target.value.replace(/\D/g, '').slice(0, 9))} placeholder="17" />
         </Field>
+        <div className={cx('flex items-start gap-3 rounded-xl border px-3.5 py-3 sm:col-span-2', faceIdOn ? 'border-brand-200 bg-brand-50' : 'border-slate-200')}>
+          <span className={cx('grid size-9 shrink-0 place-items-center rounded-lg', faceIdOn ? 'bg-brand-100 text-brand-700' : 'bg-slate-100 text-slate-400')}>
+            <ScanFace size={18} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-brand-950">{tr('FaceID bilan kirish', 'Вход через FaceID')}</div>
+            <div className="mt-0.5 text-xs text-slate-500">
+              {faceIdBlock === 'admin'
+                ? tr("Administrator tekshirilmaydi — terminal ishlamasa FaceID ni o'chira olishi uchun", 'Администратор не проверяется — чтобы мог отключить FaceID, если терминал не работает')
+                : faceIdBlock === 'no-number'
+                  ? tr('Avval tabel raqamini kiriting — terminal xodimni shu raqam bilan yuboradi', 'Сначала укажите табельный номер — терминал передаёт сотрудника по нему')
+                  : role === 'nurse'
+                    ? tr("Tizimga kirish va smenani ochish / yopish — faqat terminaldan o'tgandan keyin", 'Вход в систему и открытие / закрытие смены — только после терминала')
+                    : tr("Tizimga faqat terminalda «Kirish» bosgandan keyin kiradi", 'Входит в систему только после «Вход» на терминале')}
+            </div>
+            {faceIdOn && !db.settings.faceIdRequired && (
+              <div className="mt-1 text-xs font-medium text-amber-700">
+                {tr("Sozlamalar → FaceID'da umumiy tugma o'chiq — hozircha tekshirilmaydi", 'В Настройках → FaceID общий переключатель выключен — пока не проверяется')}
+              </div>
+            )}
+          </div>
+          <Switch checked={faceIdOn} disabled={!!faceIdBlock} onChange={(v) => set('faceId', v)} />
+        </div>
         {isDoctor && (
           <Field label={tr("Ko'rik narxi", 'Цена приёма')} hint={tr(`Bo'sh — standart (${fmtMoney(db.settings.defaultConsultPrice)} so'm)`, `Пусто — стандарт (${fmtMoney(db.settings.defaultConsultPrice)} сум)`)}>
             <input className="input tabular-nums" inputMode="numeric" value={form.consultPrice} onChange={(e) => set('consultPrice', e.target.value.replace(/\D/g, ''))} />
