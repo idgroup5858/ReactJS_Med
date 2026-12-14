@@ -1,4 +1,4 @@
-import { BadgePercent, Building2, Database, HandCoins, HandHeart, Plus, RotateCcw, Save, ScrollText, Server, Settings, Trash2, TriangleAlert } from 'lucide-react'
+import { BadgePercent, Building2, Database, HandCoins, HandHeart, Plus, RotateCcw, Save, ScrollText, Server, Settings, Trash2, TriangleAlert, Wallet } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { http } from '@/api/http'
@@ -20,6 +20,7 @@ import { alertError, confirmDialog, toast } from '@/lib/swal'
 import { FaceIdCard } from './FaceIdCard'
 import { parsePercentDraft, sameDraft, toPercentDraft, type PercentDraft } from './shared/percentDraft'
 import { ReferralPercentsGrid } from './shared/ReferralPercentsGrid'
+import { Switch } from './shared/Switch'
 
 const digits = (s: string) => s.replace(/\D/g, '')
 
@@ -90,6 +91,13 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
     setForm((f) => {
       const { faceIdRequired: _, ...rest } = f
       return on || base.faceIdRequired !== undefined ? { ...rest, faceIdRequired: on } : rest
+    })
+  // kassaga avtomatik o'tish: standart — yoqiq; hech qachon o'zgartirilmagan bo'lsa (maydon yo'q), qayta yoqish "o'zgarish" emas
+  const autoCashier = form.autoCashier !== false
+  const setAutoCashier = (on: boolean) =>
+    setForm((f) => {
+      const { autoCashier: _, ...rest } = f
+      return !on || base.autoCashier !== undefined ? { ...rest, autoCashier: on } : rest
     })
   const dirty = !sameJson(form, base) || !sameDraft(refDraft, baseRef)
   const nameMissing = !form.name.trim()
@@ -288,6 +296,24 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
                   'Регистратура может дать скидку до этого процента, причина обязательна. Для администратора без ограничений.',
                 )}
               </div>
+            </div>
+            <div className="flex items-start gap-3 rounded-xl border border-slate-200 px-3.5 py-3 sm:col-span-2">
+              <Wallet size={18} className="mt-0.5 shrink-0 text-brand-600" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-semibold text-brand-900">{tr("Ro'yxatga olgach — kassaga avtomatik o'tish", 'После записи — автоматически в кассу')}</div>
+                <div className="mt-0.5 text-[12.5px] text-slate-500">
+                  {autoCashier
+                    ? tr(
+                        "Qabulxonada «Ro'yxatga olish» bosilganda to'lov bo'lsa — kassa shu bemor bilan ochiladi, to'langach qabulxonaga qaytadi. Qabulxona va kassa bitta xodim bo'lsa.",
+                        'После «Записать» при наличии оплаты открывается касса с этим пациентом, после оплаты — возврат в регистратуру. Если регистратура и касса — один сотрудник.',
+                      )
+                    : tr(
+                        "O'chiq: qabulxona ro'yxatga olgach keyingi bemorga o'tadi, to'lovni kassadagi kassir oladi. Kassada alohida kassir o'tirsa.",
+                        'Выключено: после записи регистратура переходит к следующему пациенту, оплату принимает кассир. Если в кассе отдельный кассир.',
+                      )}
+                </div>
+              </div>
+              <Switch checked={autoCashier} onChange={setAutoCashier} />
             </div>
           </CardBody>
         </Card>

@@ -51,6 +51,12 @@ export default function CashierPage() {
     : groups
 
   const paramId = params.get('patient')
+  // qabulxonadan avtomatik kelgan (sozlama "kassaga avtomatik o'tish"): to'langach (yoki hammasi bekor qilinsa) qaytadi
+  const fromReception = params.get('from') === 'reception'
+  const backToReception = () => {
+    window.scrollTo({ top: 0 })
+    navigate('/reception')
+  }
   const selectedId = paramId && groups.some((g) => g.patientId === paramId) ? paramId : shown[0]?.patientId
   const selected = groups.find((g) => g.patientId === selectedId)
 
@@ -137,7 +143,12 @@ export default function CashierPage() {
           </Card>
 
           {selected?.patient ? (
-            <PayPanel key={selected.patientId} patientId={selected.patientId} items={selected.items} />
+            <PayPanel
+              key={selected.patientId}
+              patientId={selected.patientId}
+              items={selected.items}
+              onDone={fromReception && selected.patientId === paramId ? backToReception : undefined}
+            />
           ) : (
             <Card>
               <EmptyState icon={Receipt} title={tr('Bemorni tanlang', 'Выберите пациента')} text={tr("Chap tomondagi ro'yxatdan to'lov kutayotgan bemorni tanlang", 'Выберите пациента из списка слева')} />
@@ -151,7 +162,8 @@ export default function CashierPage() {
   )
 }
 
-function PayPanel({ patientId, items }: { patientId: string; items: UnpaidItem[] }) {
+/** [onDone] — to'langach yoki oxirgi qator bekor qilingach (qabulxonadan kelgan bo'lsa — qaytish). */
+function PayPanel({ patientId, items, onDone }: { patientId: string; items: UnpaidItem[]; onDone?: () => void }) {
   const tr = useTr()
   const loc = useLoc()
   const db = useDb()
@@ -186,6 +198,7 @@ function PayPanel({ patientId, items }: { patientId: string; items: UnpaidItem[]
       if (it.kind === 'visit') await cancelVisit(it.id)
       else await cancelOrder(it.id)
       toast(tr('Bekor qilindi', 'Отменено'), 'info')
+      if (items.length === 1) onDone?.()
     })
   }
 
@@ -200,7 +213,9 @@ function PayPanel({ patientId, items }: { patientId: string; items: UnpaidItem[]
         by: me.id,
       })
       toast(tr(`To'lov qabul qilindi · chek №${payment.no}`, `Оплата принята · чек №${payment.no}`))
+      // chek iframe'i document.body da — sahifa almashsa ham chop etiladi
       printInFrame(`/print/receipt/${payment.id}`)
+      onDone?.()
     })
   }
 
@@ -244,7 +259,7 @@ function PayPanel({ patientId, items }: { patientId: string; items: UnpaidItem[]
                   <div className="truncate font-medium text-slate-800">{itemTitle(it)}</div>
                   <div className="truncate text-xs text-slate-500">
                     {it.visit
-                      ? `${loc(doctor?.specialty)} · ${tr('kabinet', 'каб.')} ${doctor?.cabinet ?? '—'} · ${tr('navbat', 'очередь')} №${it.visit.queueNo}`
+                      ? `${loc(doctor?.specialty)}${doctor?.cabinet ? ` · ${tr('kabinet', 'каб.')} ${doctor.cabinet}` : ''} · ${tr('navbat', 'очередь')} №${it.visit.queueNo}`
                       : it.order && `${categoryLabel(tr, it.order.category)} · №${it.order.no}`}
                     {' · '}
                     {fmtTime(it.createdAt)}

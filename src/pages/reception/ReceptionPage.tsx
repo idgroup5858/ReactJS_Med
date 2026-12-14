@@ -1,5 +1,4 @@
 import {
-  ArrowRight,
   BedDouble,
   CheckCircle2,
   ClipboardList,
@@ -36,16 +35,14 @@ import { fmtMoney, fmtSum, fmtTime, patientName, shortName } from '@/domain/form
 import type { Order, Patient, Visit } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
 import { showError, useBusy } from '@/lib/action'
+import { toast } from '@/lib/swal'
 
 type Intent = NonNullable<Visit['intent']>
 
-interface Done {
+/** Qabul yozildi, xizmatlar saqlanmadi — qayta yuborilganda shu qabul ham hisobga olinadi (ikkinchi marta yozilmaydi). */
+interface VisitOnly {
   patientId: string
-  visit?: Visit
-  orders: Order[]
-  toPay: number
-  /** qabul yozildi, xizmatlar saqlanmadi (qayta yuborilishi kutilmoqda) */
-  partial?: boolean
+  visit: Visit
 }
 
 /** Qabul uchun kassada to'lanadigan summa (qayta ko'rik bepul yoki to'langan bo'lsa — 0). */
@@ -69,16 +66,19 @@ export default function ReceptionPage() {
   const [doctorId, setDoctorId] = useState<string | null>(null)
   const [withServices, setWithServices] = useState(false)
   const [items, setItems] = useState<OrderItemInput[]>([])
-  const [done, setDone] = useState<Done | null>(null)
+  const [partial, setPartial] = useState<VisitOnly | null>(null)
+  // qidiruv maydoni qayta ochiladi (kursor o'zi tushadi) — keyingi bemor uchun
+  const [pickerKey, setPickerKey] = useState(0)
   const [queueFilter, setQueueFilter] = useState<string>('all')
   const [busy, run] = useBusy()
+  const autoCashier = db.settings.autoCashier !== false
 
   const selectPatient = (p: Patient | null) => {
     setDoctorId(null)
     setItems([])
     setWithServices(false)
     setIntent('ambulatory')
-    setDone(null)
+    setPartial(null)
     const next = new URLSearchParams(params)
     if (p) next.set('patient', p.id)
     else next.delete('patient')
@@ -106,6 +106,28 @@ export default function ReceptionPage() {
   const payNow = doctorPrice + (activeStay ? 0 : servicesTotal)
   const canSubmit = !!patient && (!!selectedDoctor || (withServices && items.length > 0))
 
+  /**
+   * Ro'yxatga olindi: to'lov bo'lsa va sozlamada yoqiq bo'lsa — kassa shu bemor bilan ochiladi (to'langach qabulxonaga
+   * qaytadi); aks holda forma tozalanadi va kursor qidiruvga tushadi — keyingi bemor.
+   */
+  const finish = (patientId: string, visit: Visit | undefined, orders: Order[]) => {
+    const toPay = visitDue(visit) + orders.filter((o) => o.billing === 'prepaid').reduce((s, o) => s + o.total, 0)
+    const queue = visit ? tr(` · navbat №${visit.queueNo}`, ` · очередь №${visit.queueNo}`) : ''
+    window.scrollTo({ top: 0 })
+    if (toPay > 0 && autoCashier) {
+      toast(tr(`Ro'yxatga olindi${queue}`, `Записано${queue}`))
+      navigate(`/cashier?patient=${encodeURIComponent(patientId)}&from=reception`)
+      return
+    }
+    toast(
+      toPay > 0
+        ? tr(`Ro'yxatga olindi${queue} · kassada ${fmtMoney(toPay)}`, `Записано${queue} · в кассу ${fmtMoney(toPay)}`)
+        : tr(`Ro'yxatga olindi${queue} · to'lov yo'q`, `Записано${queue} · без оплаты`),
+    )
+    selectPatient(null)
+    setPickerKey((k) => k + 1)
+  }
+
   const submit = () => {
     if (!patient || !canSubmit) return
     void run(async () => {
@@ -121,22 +143,15 @@ export default function ReceptionPage() {
           orders = await createOrders({ patientId: patient.id, items, by: me.id, stayId: activeStay?.id })
         } catch (error) {
           if (!visit) throw error
-          // qabul yozildi, xizmatlar — yo'q: qabul natijasi ko'rsatiladi, tanlangan xizmatlar joyida qoladi (qayta
-          // bosilsa — faqat ular yoziladi, qabul ikkinchi marta emas)
-          setDone({ patientId: patient.id, visit, orders: [], toPay: visitDue(visit), partial: true })
-          showError(error, tr('Qabul yozildi, lekin xizmatlar saqlanmadi', 'Приём записан, но услуги не сохранены'))
+          // qabul yozildi, xizmatlar — yo'q: tanlangan xizmatlar joyida qoladi (qayta bosilsa — faqat ular yoziladi,
+          // qabul ikkinchi marta emas; kassaga o'tishda summasi qo'shiladi)
+          setPartial({ patientId: patient.id, visit })
+          showError(error, tr('Qabul yozildi, lekin xizmatlar saqlanmadi — qayta bosing', 'Приём записан, но услуги не сохранены — нажмите ещё раз'))
           return
         }
       }
-      setDone((prev) => {
-        // qisman natijadan keyin xizmatlar qayta yuborildi: avval yozilgan qabul ham panelda (navbat raqami, summasi) qoladi
-        const v = visit ?? (prev?.partial && prev.patientId === patient.id ? prev.visit : undefined)
-        const toPay = visitDue(v) + orders.filter((o) => o.billing === 'prepaid').reduce((s, o) => s + o.total, 0)
-        return { patientId: patient.id, visit: v, orders, toPay }
-      })
-      setDoctorId(null)
-      setItems([])
-      setWithServices(false)
+      // qisman natijadan keyin xizmatlar qayta yuborildi: avval yozilgan qabul ham hisobga olinadi
+      finish(patient.id, visit ?? (partial?.patientId === patient.id ? partial.visit : undefined), orders)
     })
   }
 
@@ -173,6 +188,7 @@ export default function ReceptionPage() {
         <div className="p-5">
           <SectionTitle>{tr('1. Bemorni toping yoki ro‘yxatga oling', '1. Найдите или зарегистрируйте пациента')}</SectionTitle>
           <PatientPicker
+            key={pickerKey}
             autoFocus={!patient}
             onSelect={(p) => selectPatient(p)}
             onCreate={(q) => {
@@ -182,15 +198,6 @@ export default function ReceptionPage() {
           />
         </div>
       </Card>
-
-      {done && (
-        <SuccessPanel
-          done={done}
-          onCashier={() => navigate(`/cashier?patient=${done.patientId}`)}
-          onClose={() => setDone(null)}
-          onNewPatient={() => selectPatient(null)}
-        />
-      )}
 
       {patient && (
         <Card>
@@ -274,7 +281,8 @@ export default function ReceptionPage() {
                       <PhotoCardText photo={d.photo}>
                         <div className="truncate pr-6 text-[15px] font-semibold text-brand-950">{shortName(d.fullName)}</div>
                         <div className="truncate text-xs text-slate-500">
-                          {loc(d.specialty)} · {tr('kabinet', 'каб.')} {d.cabinet}
+                          {loc(d.specialty)}
+                          {d.cabinet && ` · ${tr('kabinet', 'каб.')} ${d.cabinet}`}
                         </div>
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
                           <Badge tone={queue > 3 ? 'amber' : 'blue'}>
@@ -414,61 +422,6 @@ export default function ReceptionPage() {
       </Card>
 
       <PatientFormModal open={formOpen} onClose={() => setFormOpen(false)} initialQuery={formQuery} onSaved={(p) => selectPatient(p)} />
-    </div>
-  )
-}
-
-function SuccessPanel({ done, onCashier, onClose, onNewPatient }: { done: Done; onCashier: () => void; onClose: () => void; onNewPatient: () => void }) {
-  const tr = useTr()
-  const loc = useLoc()
-  const db = useDb()
-  const doctor = done.visit ? db.staff.find((s) => s.id === done.visit!.doctorId) : undefined
-  return (
-    <div className="relative overflow-hidden rounded-xl bg-hero p-5 text-white shadow-pop">
-      <div className="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-aqua-300/30 blur-2xl" />
-      <button type="button" onClick={onClose} className="absolute top-3 right-3 grid size-8 cursor-pointer place-items-center rounded-lg text-white/80 hover:bg-white/15">
-        <X size={18} />
-      </button>
-      <div className="relative flex flex-wrap items-center gap-5">
-        {done.visit && (
-          <div className="grid size-20 shrink-0 place-items-center rounded-2xl bg-white text-brand-700 shadow-lg">
-            <div className="text-center">
-              <div className="text-[10px] font-bold tracking-widest text-slate-500 uppercase">{tr('Navbat', 'Очередь')}</div>
-              <div className="text-3xl leading-none font-extrabold tabular-nums">{done.visit.queueNo}</div>
-            </div>
-          </div>
-        )}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-lg font-bold">
-            <CheckCircle2 size={22} /> {tr("Ro'yxatga olindi", 'Записано')}
-          </div>
-          <div className="mt-1 space-y-0.5 text-sm text-white/90">
-            {done.visit && doctor && (
-              <div>
-                {shortName(doctor.fullName)} · {loc(doctor.specialty)} · {tr('kabinet', 'каб.')} {doctor.cabinet}
-                {done.visit.payment === 'free' && <span className="ml-2 rounded-full bg-white/20 px-2 py-0.5 text-xs">{tr("qayta ko'rik — bepul", 'повторный — бесплатно')}</span>}
-              </div>
-            )}
-            {done.orders.length > 0 && (
-              <div>
-                {tr('Xizmatlar', 'Услуги')}: {done.orders.map((o) => loc(o.title)).join(', ')}
-              </div>
-            )}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {done.toPay > 0 ? (
-            <Button variant="primary" size="lg" iconRight={ArrowRight} onClick={onCashier}>
-              {tr(`Kassaga o'tish · ${fmtMoney(done.toPay)}`, `В кассу · ${fmtMoney(done.toPay)}`)}
-            </Button>
-          ) : (
-            <span className="rounded-xl bg-white/15 px-3 py-2 text-sm font-semibold">{tr("To'lov talab qilinmaydi", 'Оплата не требуется')}</span>
-          )}
-          <Button variant="secondary" onClick={onNewPatient}>
-            {tr('Keyingi bemor', 'Следующий пациент')}
-          </Button>
-        </div>
-      </div>
     </div>
   )
 }
