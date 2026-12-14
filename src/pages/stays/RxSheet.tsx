@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import { useDb } from '@/data/db'
-import { rxDates, rxEndDate, taskKey } from '@/domain/clinic'
+import { rxBeforeCreated, rxDates, rxEndDate, taskKey } from '@/domain/clinic'
 import { addDays, atTime, dateOf, diffDays, todayISO } from '@/domain/dates'
 import { fmtDate, fmtTime, fmtWeekdayShort, shortName } from '@/domain/format'
 import { routeShort, taskStatusLabel } from '@/domain/labels'
@@ -32,13 +32,17 @@ function chipState(mark: TaskMark | undefined, due: Date, now: Date): ChipState 
   return due.getTime() + 30 * 60_000 < now.getTime() ? 'overdue' : 'pending'
 }
 
-/** Rx tayinlovining [date] kunidagi ko'rinadigan vaqtlari (to'xtatilgan / chiqarilgan vaqtdan keyingilari yo'q). */
-function timesOn(rx: Prescription, stay: Stay, date: ISODate): string[] {
+/**
+ * Rx tayinlovining [date] kunidagi ko'rinadigan vaqtlari (to'xtatilgan / chiqarilgan vaqtdan keyingilari va tayinlov
+ * yozilishidan oldingilari yo'q — `tasksForDate` bilan bir xil qoida).
+ */
+function timesOn(rx: Prescription, stay: Stay, date: ISODate, marks: Map<string, TaskMark>): string[] {
   if (!rxDates(rx).includes(date)) return []
   return rx.times.filter((t) => {
     const due = atTime(date, t)
     if (rx.status === 'stopped' && rx.stoppedAt && due > new Date(rx.stoppedAt)) return false
     if (stay.dischargedAt && due > new Date(stay.dischargedAt)) return false
+    if (!marks.has(taskKey(rx.id, date, t)) && rxBeforeCreated(rx, due)) return false
     return true
   })
 }
@@ -149,7 +153,7 @@ export function RxSheet({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
                       </div>
                     </td>
                     {dates.map((d) => {
-                      const times = d < first ? [] : timesOn(rx, stay, d)
+                      const times = d < first ? [] : timesOn(rx, stay, d, marks)
                       return (
                         <td key={d} className={cx('px-1 py-2 text-center', d === today && 'bg-brand-500/5')}>
                           {!times.length ? (
