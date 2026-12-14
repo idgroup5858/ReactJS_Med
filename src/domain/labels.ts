@@ -104,9 +104,9 @@ export function routeLabel(tr: Tr, r: RxRoute): string {
     case 'drip':
       return tr('Kapelnitsa (v/i tomchi)', 'Капельница (в/в кап.)')
     case 'sc':
-      return tr('Teri ostiga', 'П/к')
+      return tr('Teri ostiga (ukol)', 'П/к (укол)')
     case 'topical':
-      return tr('Mahalliy (surtish)', 'Местно')
+      return tr('Teriga surtish', 'Наружно')
     case 'inhalation':
       return tr('Ingalyatsiya', 'Ингаляция')
     case 'procedure':
@@ -127,7 +127,7 @@ export function routeShort(tr: Tr, r: RxRoute): string {
     case 'sc':
       return tr('t/o', 'п/к', 'т/о')
     case 'topical':
-      return tr('mahalliy', 'местно')
+      return tr('surtish', 'наружно')
     case 'inhalation':
       return tr('ingalyatsiya', 'ингаляция')
     case 'procedure':
@@ -146,6 +146,8 @@ export function routeDoneLabel(tr: Tr, r: RxRoute): string {
       return tr('Ichildi', 'Принято')
     case 'drip':
       return tr("Kapelnitsa qo'yildi", 'Капельница поставлена')
+    case 'topical':
+      return tr('Surtildi', 'Нанесено')
     default:
       return tr('Muolaja qilindi', 'Процедура выполнена')
   }
