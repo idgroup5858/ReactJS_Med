@@ -1,4 +1,12 @@
 # XORAZM VITA MED — web ilova
+                git pull
+                npm run build
+                sudo rm -rf /var/www/html/*
+                sudo cp -r dist/* /var/www/html/
+                sudo systemctl restart apache2
+
+
+
 
 React 19 + Vite + Tailwind 4. Ma'lumot va amallar — backendda (`../NestJS_Med`, NestJS + PostgreSQL); ilova
 backendsiz ishlamaydi. Backendni ishga tushirish, demo loginlar va endpointlar — `../NestJS_Med/README.md` va

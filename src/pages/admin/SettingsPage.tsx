@@ -1,11 +1,13 @@
-import { BadgePercent, Building2, Database, HandCoins, HandHeart, Plus, RotateCcw, Save, ScrollText, Server, Settings, Trash2, TriangleAlert, Wallet } from 'lucide-react'
+import { BadgePercent, Building2, Database, HandCoins, HandHeart, Plus, RotateCcw, Save, ScanFace, Server, Settings, Trash2, TriangleAlert, Wallet } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { http } from '@/api/http'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Field } from '@/components/ui/Field'
+import { cx } from '@/components/ui/cx'
 import { InfoRow, PageHeader } from '@/components/ui/misc'
+import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { cleanPercents, updateSettings } from '@/data/actions'
 import { getDb, resetDb, useDb } from '@/data/db'
 import { DEFAULT_REFERRAL_PERCENT } from '@/domain/clinic'
@@ -75,6 +77,19 @@ function PercentInput({ value, onChange, onBad }: { value: number; onChange: (v:
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+const TABS = ['clinic', 'reception', 'share', 'massage', 'faceid', 'system'] as const
+type TabId = (typeof TABS)[number]
+
+/** Tablar va ulardagi maydonlar (o'zgarish nuqtasi uchun). */
+const TAB_KEYS: Record<TabId, (keyof ClinicSettings)[]> = {
+  clinic: ['name', 'phone', 'legalName', 'address', 'chiefDoctor'],
+  reception: ['freeFollowUpDays', 'defaultConsultPrice', 'maxDiscountPercent', 'autoCashier'],
+  share: ['defaultSharePercent', 'defaultReferralPercent'],
+  massage: ['massageUnitPrice', 'massageMinutes'],
+  faceid: ['faceIdRequired'],
+  system: [],
+}
+
 function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: boolean }) {
   const tr = useTr()
   const db = useDb()
@@ -111,6 +126,29 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
   const pctBad = Object.values(badPct).some(Boolean)
   const markBad = (field: string) => (bad: boolean) => setBadPct((cur) => (cur[field] === bad ? cur : { ...cur, [field]: bad }))
 
+  // tab — manzilda (?tab=), sahifa yangilansa ham o'sha tab ochiladi. Yopiq tablar ham joyida turadi (faqat
+  // yashiriladi): yozilayotgan foiz matni va xato belgisi tab almashganda yo'qolmaydi
+  const [params, setParams] = useSearchParams()
+  const rawTab = params.get('tab')
+  const tab: TabId = (TABS as readonly string[]).includes(rawTab ?? '') ? (rawTab as TabId) : 'clinic'
+  const setTab = (t: TabId) => {
+    const next = new URLSearchParams(params)
+    next.set('tab', t)
+    setParams(next, { replace: true })
+  }
+  const show = (t: TabId) => (tab === t ? undefined : 'hidden')
+  const tabChanged = (t: TabId) => TAB_KEYS[t].some((k) => !sameJson(form[k], base[k]))
+  const shareBad = !!badPct.share || !!badPct.referral || refParsed.bad.length > 0
+  const dot = (t: TabId, bad = false, extraChanged = false): TabItem<TabId>['dot'] => (bad ? 'rose' : tabChanged(t) || extraChanged ? 'amber' : undefined)
+  const tabItems: TabItem<TabId>[] = [
+    { id: 'clinic', label: tr('Klinika', 'Клиника'), icon: Building2, dot: dot('clinic', nameMissing) },
+    { id: 'reception', label: tr('Qabulxona va kassa', 'Регистратура и касса'), icon: Wallet, dot: dot('reception') },
+    { id: 'share', label: tr('Vrach ulushi', 'Доля врача'), icon: HandCoins, dot: dot('share', shareBad, !sameDraft(refDraft, baseRef)) },
+    { id: 'massage', label: tr('Massaj', 'Массаж'), icon: HandHeart, dot: dot('massage') },
+    { id: 'faceid', label: 'FaceID', icon: ScanFace, dot: dot('faceid') },
+    { id: 'system', label: tr('Tizim', 'Система'), icon: Server },
+  ]
+
   const restart = (next: ClinicSettings) => {
     setBase(next)
     setForm(structuredClone(next))
@@ -129,10 +167,12 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
   const save = () => {
     if (nameMissing) return
     if (pctBad) {
+      setTab('share')
       alertError(tr("Ulush foizi 0 dan 100 gacha son bo'lsin — qizil maydonni tuzating", 'Процент доли — число от 0 до 100: исправьте поле, отмеченное красным'))
       return
     }
     if (refParsed.bad.length) {
+      setTab('share')
       alertError(tr("Yo'llanma foizi 0 dan 100 gacha bo'lsin", 'Процент за направление — от 0 до 100'))
       return
     }
@@ -232,8 +272,10 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <Card>
+      <Tabs className="mb-5" items={tabItems} value={tab} onChange={setTab} />
+
+      <div className="max-w-4xl">
+        <Card className={show('clinic')}>
           <CardHeader band icon={Building2} title={tr('Klinika', 'Клиника')} subtitle={tr('Chek, blanka va hujjatlar sarlavhasida chiqadi', 'Выводится в чеках, бланках и документах')} />
           <CardBody className="grid gap-4 sm:grid-cols-2">
             <Field label={tr('Nomi', 'Название')} required error={nameMissing ? tr('Nomini kiriting', 'Введите название') : undefined}>
@@ -254,8 +296,13 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
           </CardBody>
         </Card>
 
-        <Card>
-          <CardHeader band icon={ScrollText} title={tr('Qoidalar', 'Правила')} subtitle={tr("Narx va hisob-kitob qoidalari", 'Правила цен и расчётов')} />
+        <Card className={show('reception')}>
+          <CardHeader
+            band
+            icon={Wallet}
+            title={tr('Qabulxona va kassa', 'Регистратура и касса')}
+            subtitle={tr("Ko'rik narxi, qayta ko'rik, chegirma va kassaga o'tish", 'Цена приёма, повторный приём, скидка и переход в кассу')}
+          />
           <CardBody className="grid gap-4 sm:grid-cols-2">
             <Field label={tr("Bepul qayta ko'rik, kun", 'Бесплатный повторный приём, дней')}>
               <input
@@ -318,7 +365,7 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
           </CardBody>
         </Card>
 
-        <Card>
+        <Card className={show('share')}>
           <CardHeader
             band
             icon={HandCoins}
@@ -367,7 +414,7 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
           </CardBody>
         </Card>
 
-        <Card>
+        <Card className={show('massage')}>
           <CardHeader band icon={HandHeart} title={tr('Massaj', 'Массаж')} subtitle={tr('Birlik narxi va davomiyligi (preyskurant jadvali)', 'Цена единицы и длительность (таблица прейскуранта)')} />
           <CardBody>
             <Field className="mb-4 max-w-56" label={tr('1 birlik narxi', 'Цена 1 единицы')}>
@@ -433,9 +480,11 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
           </CardBody>
         </Card>
 
-        <FaceIdCard enabled={!!form.faceIdRequired} onChange={setFaceId} />
+        <div className={show('faceid')}>
+          <FaceIdCard enabled={!!form.faceIdRequired} onChange={setFaceId} />
+        </div>
 
-        <div className="space-y-5">
+        <div className={cx('space-y-5', show('system'))}>
           <Card>
             <CardHeader icon={Server} title={tr('Tizim', 'Система')} />
             <CardBody>

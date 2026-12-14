@@ -6,6 +6,8 @@ export interface TabItem<T extends string> {
   label: string
   icon?: LucideIcon
   count?: number
+  /** kichik nuqta: `amber` — saqlanmagan o'zgarish, `rose` — xato bor */
+  dot?: 'amber' | 'rose'
 }
 
 /** Segmentli tab (pill). */
@@ -46,6 +48,7 @@ export function Tabs<T extends string>({
                 {it.count}
               </span>
             )}
+            {it.dot && <span className={cx('size-1.5 shrink-0 rounded-full', it.dot === 'rose' ? 'bg-rose-500' : 'bg-amber-500')} />}
           </button>
         )
       })}
