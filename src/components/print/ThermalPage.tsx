@@ -5,7 +5,7 @@ import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { Button } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import { useTr } from '@/i18n'
-import { printPage } from '@/lib/desktop'
+import { printPage } from '@/lib/printService'
 
 const PAPER_MM = 80
 const PX_PER_MM = 96 / 25.4
@@ -13,8 +13,8 @@ const PX_PER_MM = 96 / 25.4
 /**
  * 80 mm termal chek printer uchun sahifa. Qog'oz kengligi 80 mm, bosiladigan qism ~72 mm (yon chekka 4 mm).
  * `@page` balandligi chek uzunligiga qarab o'lchanadi — bitta sahifa, ortiqcha bo'sh qog'oz chiqmaydi.
- * `?auto=1` — rasm/shriftlar yuklangach o'zi chop etadi. Kassa buni ko'rinmas iframe'da ochadi (`printInFrame`),
- * "Vita Med Printer" desktop dasturi — ko'rinmas oynada; u chek printeriga dialogsiz chop etadi (`lib/desktop.ts`).
+ * `?auto=1` — rasm/shriftlar yuklangach o'zi chop etadi. Kassa buni ko'rinmas iframe'da ochadi (`printInFrame`).
+ * Qabulxonada "Vita Med Printer" ishlasa — chek printeriga dialogsiz (`lib/printService.ts`).
  */
 export function ThermalPage({ children, ready = true }: { children: ReactNode; ready?: boolean }) {
   const tr = useTr()
@@ -24,7 +24,7 @@ export function ThermalPage({ children, ready = true }: { children: ReactNode; r
   const fit = useRef<(() => void) | undefined>(undefined)
   const auto = params.get('auto') === '1'
 
-  // chop etishdan oldin chek uzunligi qayta o'lchanadi: ko'rinmas oynada ResizeObserver kechikishi mumkin
+  // chop etishdan oldin chek uzunligi qayta o'lchanadi (`@page` — chop etish xizmatiga ham shu o'lcham ketadi)
   const print = () => {
     fit.current?.()
     return printPage('receipt')

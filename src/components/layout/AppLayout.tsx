@@ -2,7 +2,7 @@ import { ArrowLeft, CalendarDays, LogOut, Menu, UserCog, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { navFor } from '@/app/nav'
-import { logout, useMe } from '@/app/session'
+import { logout, useMe, useSession } from '@/app/session'
 import { useNow } from '@/app/useNow'
 import { Button } from '@/components/ui/Button'
 import { Avatar } from '@/components/ui/misc'
@@ -13,6 +13,7 @@ import { openShift } from '@/domain/clinic'
 import { fmtDate, fmtDateLong, fmtTime, shortName } from '@/domain/format'
 import { roleLabel } from '@/domain/labels'
 import { useLang, useLoc, useTr } from '@/i18n'
+import { warmUpPrintService } from '@/lib/printService'
 import logoWide from '@/assets/logo-wide.png'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { LogoWatermarks, type Watermark } from './LogoWatermarks'
@@ -256,8 +257,13 @@ export function AppLayout() {
   const lang = useLang()
   const now = useNow(15_000)
   const tr = useTr()
+  const role = useSession()?.role
 
   useEffect(() => setOpen(false), [location.pathname])
+  // qabulxona: "Vita Med Printer" ga ruxsatni Chrome shu yerda so'rasin (birinchi chekda emas)
+  useEffect(() => {
+    if (role === 'reception') warmUpPrintService()
+  }, [role])
   // ichki sahifalarda (bemor kartasi, qabul...) pastki panel yo'q — o'z amallar paneli bor
   const tabBar = !DETAIL_ROUTES.some((d) => d.re.test(location.pathname))
 

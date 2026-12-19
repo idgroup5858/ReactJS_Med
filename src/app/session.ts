@@ -60,6 +60,11 @@ export function getSessionId(): string | null {
   return session?.staff.id ?? null
 }
 
+/** Kirgan xodimning roli (kirishdagi nusxa) — hook'siz joylar uchun (chop etish xizmati). */
+export function sessionRole(): Role | null {
+  return session?.staff.role ?? null
+}
+
 export function useSessionId(): string | null {
   return useSyncExternalStore(subscribe, getSessionId)
 }

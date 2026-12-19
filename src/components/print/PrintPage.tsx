@@ -6,13 +6,13 @@ import { Button } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import { useDb } from '@/data/db'
 import { useTr } from '@/i18n'
-import { printPage } from '@/lib/desktop'
+import { printPage } from '@/lib/printService'
 import logoWide from '@/assets/logo-wide.png'
 
 /**
  * Chop etiladigan A4 sahifa: tepada (chop etilmaydigan) asboblar paneli, varaqda — klinika sarlavhasi (logo,
  * nom, manzil, telefon) va hujjat nomi. `/print/...` yo'llari shu komponentdan foydalanadi.
- * "Vita Med Printer" desktop dasturida "Chop etish" — A4 printeriga dialogsiz (`lib/desktop.ts`).
+ * Qabulxonada "Vita Med Printer" ishlasa, "Chop etish" — A4 printeriga dialogsiz (`lib/printService.ts`).
  *   <PrintPage title="Тахлил натижаси">...</PrintPage>
  */
 export function PrintPage({

@@ -2,8 +2,7 @@
  * Chekni alohida sahifa ochmasdan chop etish: chek sahifasi ko'rinmas iframe'da yuklanadi va o'zi `print()` qiladi
  * (ThermalPage, `?auto=1`). Kassa sahifasi joyida qoladi.
  *
- * "Vita Med Printer" desktop dasturida — iframe'siz: dastur chekni o'zi ko'rinmas oynada ochib, chek printeriga
- * dialogsiz chop etadi (`lib/desktop.ts`).
+ * Qabulxona kompyuterida "Vita Med Printer" ishlasa — chek printeriga dialogsiz (`lib/printService.ts`).
  * Brauzer `--kiosk-printing` bilan ishga tushirilgan bo'lsa — dialogsiz, to'g'ridan-to'g'ri standart printerga (Xprinter).
  * Aks holda — joriy sahifa ustida chop etish oynasi chiqadi.
  */
@@ -23,10 +22,6 @@ window.addEventListener('message', (e) => {
 })
 
 export function printInFrame(path: string): void {
-  if (window.medPrinter) {
-    void window.medPrinter.print(path, 'receipt').catch(() => undefined)
-    return
-  }
   if (frame) drop(frame)
   const f = document.createElement('iframe')
   f.setAttribute('aria-hidden', 'true')
