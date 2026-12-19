@@ -4,6 +4,8 @@ import { fmtMoney } from './format'
 import type {
   BloodGroup,
   Diagnosis,
+  EquipmentStatus,
+  ExpenseCategory,
   OrderStatus,
   Payment,
   PaymentMethod,
@@ -13,6 +15,7 @@ import type {
   ServiceCategory,
   ShareBasis,
   Sex,
+  StockMoveKind,
   Stay,
   StayOutcome,
   TaskStatus,
@@ -32,6 +35,8 @@ export function roleLabel(tr: Tr, role: Role): string {
       return tr('Vrach', 'Врач')
     case 'nurse':
       return tr('Hamshira', 'Медсестра')
+    case 'head_nurse':
+      return tr('Katta hamshira', 'Старшая медсестра')
     case 'lab':
       return tr('Laboratoriya', 'Лаборатория')
     case 'diagnostics':
@@ -41,7 +46,7 @@ export function roleLabel(tr: Tr, role: Role): string {
   }
 }
 
-export const ROLES: Role[] = ['admin', 'reception', 'doctor', 'nurse', 'lab', 'diagnostics', 'physio']
+export const ROLES: Role[] = ['admin', 'reception', 'doctor', 'nurse', 'head_nurse', 'lab', 'diagnostics', 'physio']
 
 export function categoryLabel(tr: Tr, c: ServiceCategory): string {
   switch (c) {
@@ -154,6 +159,49 @@ export function routeDoneLabel(tr: Tr, r: RxRoute): string {
 }
 
 export const RX_ROUTES: RxRoute[] = ['oral', 'im', 'iv', 'drip', 'sc', 'topical', 'inhalation', 'procedure']
+
+export function equipmentStatusLabel(tr: Tr, s: EquipmentStatus): string {
+  switch (s) {
+    case 'working':
+      return tr('Ishlayapti', 'Работает')
+    case 'repair':
+      return tr("Ta'mirda", 'В ремонте')
+    case 'retired':
+      return tr('Hisobdan chiqarilgan', 'Списано')
+  }
+}
+
+export function stockMoveLabel(tr: Tr, k: StockMoveKind): string {
+  switch (k) {
+    case 'in':
+      return tr('Kirim', 'Приход')
+    case 'use':
+      return tr('Xizmatga sarf', 'Расход на услугу')
+    case 'out':
+      return tr('Hisobdan chiqarildi', 'Списание')
+  }
+}
+
+export const EXPENSE_CATEGORIES: ExpenseCategory[] = ['food', 'utilities', 'repair', 'household', 'salary', 'tax', 'other']
+
+export function expenseCategoryLabel(tr: Tr, c: ExpenseCategory): string {
+  switch (c) {
+    case 'food':
+      return tr('Oziq-ovqat', 'Питание')
+    case 'utilities':
+      return tr('Kommunal', 'Коммунальные')
+    case 'repair':
+      return tr("Ta'mirlash", 'Ремонт')
+    case 'household':
+      return tr("Xo'jalik mollari", 'Хозтовары')
+    case 'salary':
+      return tr('Ish haqi', 'Зарплата')
+    case 'tax':
+      return tr("Soliq va to'lovlar", 'Налоги и сборы')
+    case 'other':
+      return tr('Boshqa', 'Прочее')
+  }
+}
 
 export function taskStatusLabel(tr: Tr, s: TaskStatus): string {
   switch (s) {

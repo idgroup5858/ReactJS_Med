@@ -1,4 +1,4 @@
-import { BedDouble, CalendarCheck, Eye, FileText, Hospital, LogOut, Printer, Receipt, Wallet } from 'lucide-react'
+import { BedDouble, CalendarCheck, Eye, FileText, Hospital, LogOut, Printer, Receipt, Send, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMe } from '@/app/session'
@@ -21,6 +21,7 @@ import type { Stay } from '@/domain/types'
 import { useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
+import { OrderModal } from '@/pages/doctor/orders'
 import { checkoutProblemText, useCheckout } from './billing'
 import { CheckoutForm, CheckoutTotals, StayBillTable } from './billingUi'
 
@@ -30,12 +31,15 @@ const TABS: Tab[] = ['active', 'awaiting', 'discharged']
 export default function InpatientsPage() {
   const tr = useTr()
   const db = useDb()
+  // yotgan bemorni tekshiruv / xizmatga yo'llash — qabulxona (yo'llanma ulushi davolovchi vrachga)
+  const canOrder = useMe().role === 'reception'
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const tabParam = params.get('tab') as Tab | null
   const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : 'active'
   const [q, setQ] = useState('')
   const [billFor, setBillFor] = useState<string | null>(null)
+  const [orderFor, setOrderFor] = useState<string | null>(null)
 
   const setTab = (t: Tab) => {
     const next = new URLSearchParams(params)
@@ -62,6 +66,7 @@ export default function InpatientsPage() {
   const { page, setPage, pages, pageItems, total } = usePagination(rows, 15)
 
   const billStay = billFor ? db.stays.find((s) => s.id === billFor) : undefined
+  const orderStay = orderFor ? db.stays.find((s) => s.id === orderFor && s.status === 'active') : undefined
 
   return (
     <div className="space-y-5">
@@ -133,7 +138,7 @@ export default function InpatientsPage() {
                 </thead>
                 <tbody>
                   {pageItems.map((s) => (
-                    <StayRow key={s.id} stay={s} tab={tab} onBill={() => setBillFor(s.id)} />
+                    <StayRow key={s.id} stay={s} tab={tab} onBill={() => setBillFor(s.id)} onOrder={canOrder ? () => setOrderFor(s.id) : undefined} />
                   ))}
                 </tbody>
               </table>
@@ -144,11 +149,12 @@ export default function InpatientsPage() {
       </Card>
 
       {billStay && <SettleModal stay={billStay} onClose={() => setBillFor(null)} />}
+      {orderStay && <OrderModal open onClose={() => setOrderFor(null)} patientId={orderStay.patientId} stayId={orderStay.id} />}
     </div>
   )
 }
 
-function StayRow({ stay, tab, onBill }: { stay: Stay; tab: Tab; onBill: () => void }) {
+function StayRow({ stay, tab, onBill, onOrder }: { stay: Stay; tab: Tab; onBill: () => void; onOrder?: () => void }) {
   const tr = useTr()
   const db = useDb()
   const patient = db.patients.find((p) => p.id === stay.patientId)
@@ -191,6 +197,11 @@ function StayRow({ stay, tab, onBill }: { stay: Stay; tab: Tab; onBill: () => vo
         <div className="flex justify-end gap-1.5">
           {tab === 'active' && (
             <>
+              {onOrder && (
+                <Button size="sm" variant="soft" icon={Send} onClick={onOrder}>
+                  {tr("Yo'llash", 'Направить')}
+                </Button>
+              )}
               <Button size="sm" variant="ghost" icon={Eye} onClick={onBill}>
                 {tr('Hisob', 'Счёт')}
               </Button>

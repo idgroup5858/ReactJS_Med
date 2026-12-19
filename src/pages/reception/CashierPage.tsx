@@ -28,6 +28,8 @@ type Tab = 'pending' | 'today'
 export default function CashierPage() {
   const tr = useTr()
   const db = useDb()
+  // umumiy tushum summasi — faqat adminga (kassir cheklar sonini ko'radi)
+  const showRevenue = useMe().role === 'admin'
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [tab, setTab] = useState<Tab>('pending')
@@ -88,7 +90,11 @@ export default function CashierPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile label={tr("To'lov kutayotgan bemorlar", 'Пациентов ожидает оплаты')} value={groups.length} icon={UserRound} accent="amber" />
         <StatTile label={tr("Kutilayotgan summa", 'Ожидаемая сумма')} value={fmtMoney(unpaid.reduce((s, i) => s + i.amount, 0))} hint={tr(`${unpaid.length} ta pozitsiya`, `позиций: ${unpaid.length}`)} icon={Receipt} />
-        <StatTile label={tr('Bugun qabul qilindi', 'Принято сегодня')} value={fmtMoney(todayTotal)} hint={tr(`${todayPayments.length} ta chek`, `чеков: ${todayPayments.length}`)} icon={Wallet} accent="navy" />
+        {showRevenue ? (
+          <StatTile label={tr('Bugun qabul qilindi', 'Принято сегодня')} value={fmtMoney(todayTotal)} hint={tr(`${todayPayments.length} ta chek`, `чеков: ${todayPayments.length}`)} icon={Wallet} accent="navy" />
+        ) : (
+          <StatTile label={tr('Bugungi cheklar', 'Чеков сегодня')} value={todayPayments.length} icon={Wallet} accent="navy" />
+        )}
         <StatTile
           label={tr('Statsionar: hisob-kitob kutilmoqda', 'Стационар: ожидает расчёта')}
           value={awaitingStays.length}
@@ -156,7 +162,7 @@ export default function CashierPage() {
           )}
         </div>
       ) : (
-        <TodayPayments />
+        <TodayPayments showRevenue={showRevenue} />
       )}
     </div>
   )
@@ -294,7 +300,11 @@ function PayPanel({ patientId, items, onDone }: { patientId: string; items: Unpa
   )
 }
 
-function TodayPayments() {
+/**
+ * [showRevenue] — kartochkalarda summalar (jami, usullar bo'yicha — qo'shilsa ham jami chiqadi) faqat adminga; boshqalarga
+ * cheklar soni. Jurnaldagi har bir chek summasi hammaga (chekni qayta chop etish uchun).
+ */
+function TodayPayments({ showRevenue }: { showRevenue: boolean }) {
   const tr = useTr()
   const loc = useLoc()
   const db = useDb()
@@ -302,20 +312,21 @@ function TodayPayments() {
   const list = db.payments.filter((p) => isSameDay(p.createdAt, today)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const total = list.reduce((s, p) => s + p.amount, 0)
   const discounts = list.reduce((s, p) => s + (p.discount?.amount ?? 0), 0)
+  const checks = (n: number) => tr(`${n} ta chek`, `чеков: ${n}`)
 
   return (
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile
-          label={tr('Jami', 'Итого')}
-          value={fmtMoney(total)}
-          hint={
-            discounts > 0
-              ? tr(`${list.length} ta chek · chegirma ${fmtMoney(discounts)}`, `чеков: ${list.length} · скидки ${fmtMoney(discounts)}`)
-              : tr(`${list.length} ta chek`, `чеков: ${list.length}`)
-          }
-          icon={Wallet}
-        />
+        {showRevenue ? (
+          <StatTile
+            label={tr('Jami', 'Итого')}
+            value={fmtMoney(total)}
+            hint={discounts > 0 ? `${checks(list.length)} · ${tr('chegirma', 'скидки')} ${fmtMoney(discounts)}` : checks(list.length)}
+            icon={Wallet}
+          />
+        ) : (
+          <StatTile label={tr('Jami cheklar', 'Всего чеков')} value={list.length} icon={Wallet} />
+        )}
         {PAY_METHODS.map((m) => {
           // aralash cheklar vositalar bo'yicha bo'linib qo'shiladi
           const parts = list.flatMap((p) => paymentTenders(p).filter((t) => t.method === m))
@@ -323,8 +334,8 @@ function TodayPayments() {
             <StatTile
               key={m}
               label={payMethodLabel(tr, m)}
-              value={fmtMoney(parts.reduce((s, t) => s + t.amount, 0))}
-              hint={tr(`${parts.length} ta chek`, `чеков: ${parts.length}`)}
+              value={showRevenue ? fmtMoney(parts.reduce((s, t) => s + t.amount, 0)) : parts.length}
+              hint={showRevenue ? checks(parts.length) : tr('ta chek', 'чеков')}
               icon={PAY_ICONS[m]}
               accent={m === 'cash' ? 'navy' : 'aqua'}
             />

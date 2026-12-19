@@ -3,6 +3,7 @@ import {
   Activity,
   BedDouble,
   Building2,
+  CalendarClock,
   ChartColumn,
   ClipboardCheck,
   ClipboardPlus,
@@ -10,8 +11,11 @@ import {
   HandCoins,
   HandHeart,
   LayoutDashboard,
+  Package,
+  PiggyBank,
   ReceiptText,
   Settings,
+  ShieldCheck,
   Stethoscope,
   Syringe,
   TestTubes,
@@ -21,6 +25,10 @@ import {
 } from 'lucide-react'
 import type { Tr } from '@/i18n'
 import { queueCategories } from '@/domain/categories'
+import { todayISO } from '@/domain/dates'
+import { followUpAlertCount } from '@/domain/followUps'
+import { nurseAlertCount } from '@/domain/nurseControl'
+import { lowStockCount } from '@/domain/stock'
 import type { Db, Role } from '@/domain/types'
 
 export interface NavItem {
@@ -34,6 +42,10 @@ export interface NavItem {
   end?: boolean
   /** qo'shimcha shart (bazaga qarab): masalan, rolga xizmat toifasi biriktirilgan bo'lsa */
   when?: (db: Db, role: Role) => boolean
+  /** menyudagi eslatma soni (0 — ko'rinmaydi) */
+  badge?: (db: Db, role: Role) => number
+  /** belgining izohi (sichqoncha ustida) */
+  badgeTitle?: (tr: Tr) => string
 }
 
 /** "Xizmatlar navbati" (admin qo'shgan toifalar) sahifasiga kira oladigan rollar. */
@@ -47,9 +59,29 @@ export const NAV: NavItem[] = [
   { to: '/doctor', label: (tr) => tr('Mening navbatim', 'Моя очередь'), short: (tr) => tr('Navbat', 'Очередь'), icon: Stethoscope, roles: ['doctor'], group: 'work', end: true },
   { to: '/doctor/inpatients', label: (tr) => tr('Statsionar bemorlarim', 'Мои стационарные'), short: (tr) => tr('Statsionar', 'Стационар'), icon: BedDouble, roles: ['doctor'], group: 'work' },
   { to: '/nurse', label: (tr) => tr('Smena va vazifalar', 'Смена и задачи'), short: (tr) => tr('Vazifalar', 'Задачи'), icon: Syringe, roles: ['nurse'], group: 'work' },
+  {
+    to: '/nurse-control',
+    label: (tr) => tr('Hamshiralar nazorati', 'Контроль медсестёр'),
+    short: (tr) => tr('Nazorat', 'Контроль'),
+    icon: ShieldCheck,
+    roles: ['head_nurse', 'admin'],
+    group: 'work',
+    badge: (db) => nurseAlertCount(db),
+    badgeTitle: (tr) => tr("Kechikkan vazifalar va yopilmay qolgan smenalar", 'Просроченные задачи и незакрытые смены'),
+  },
   { to: '/patients', label: (tr) => tr('Bemorlar', 'Пациенты'), short: (tr) => tr('Bemorlar', 'Пациенты'), icon: Users, roles: ['reception', 'admin', 'doctor'], group: 'work' },
+  {
+    to: '/follow-ups',
+    label: (tr) => tr("Qayta ko'riklar", 'Повторные приёмы'),
+    short: (tr) => tr("Qayta ko'rik", 'Повторные'),
+    icon: CalendarClock,
+    roles: ['reception', 'admin'],
+    group: 'work',
+    badge: (db) => followUpAlertCount(db, todayISO()),
+    badgeTitle: (tr) => tr("Eslatish kerak: ertaga keladiganlar va bugun hali kelmaganlar", 'Напомнить: завтрашние и ещё не пришедшие сегодня'),
+  },
   { to: '/inpatients', label: (tr) => tr('Statsionar', 'Стационар'), short: (tr) => tr('Statsionar', 'Стационар'), icon: BedDouble, roles: ['reception', 'admin'], group: 'work' },
-  { to: '/wards', label: (tr) => tr('Palatalar xaritasi', 'Карта палат'), short: (tr) => tr('Palatalar', 'Палаты'), icon: Building2, roles: ['admin', 'reception', 'doctor', 'nurse'], group: 'work' },
+  { to: '/wards', label: (tr) => tr('Palatalar xaritasi', 'Карта палат'), short: (tr) => tr('Palatalar', 'Палаты'), icon: Building2, roles: ['admin', 'reception', 'doctor', 'nurse', 'head_nurse'], group: 'work' },
   { to: '/lab', label: (tr) => tr('Laboratoriya', 'Лаборатория'), short: (tr) => tr('Laboratoriya', 'Лаборатория'), icon: FlaskConical, roles: ['lab', 'admin'], group: 'work' },
   { to: '/diagnostics', label: (tr) => tr('UZI / EKG', 'УЗИ / ЭКГ', 'УЗИ / ЭКГ'), short: (tr) => tr('UZI / EKG', 'УЗИ / ЭКГ', 'УЗИ / ЭКГ'), icon: Activity, roles: ['diagnostics', 'admin'], group: 'work' },
   { to: '/physio', label: (tr) => tr('Fizioterapiya', 'Физиотерапия'), short: (tr) => tr('Fizio', 'Физио'), icon: HandHeart, roles: ['physio', 'admin'], group: 'work' },
@@ -63,7 +95,19 @@ export const NAV: NavItem[] = [
     when: (db, role) => queueCategories(db, role).length > 0,
   },
   { to: '/my-earnings', label: (tr) => tr('Mening ulushim', 'Моя доля'), short: (tr) => tr('Ulushim', 'Моя доля'), icon: HandCoins, roles: ['doctor', 'diagnostics'], group: 'work' },
+  {
+    to: '/stock',
+    label: (tr) => tr('Sklad', 'Склад'),
+    short: (tr) => tr('Sklad', 'Склад'),
+    icon: Package,
+    roles: ['head_nurse', 'lab', 'admin'],
+    group: 'work',
+    // kam qolgan materiallar — kirim kiritadiganlarga (laborant faqat qoldiqni ko'radi)
+    badge: (db, role) => (role === 'lab' ? 0 : lowStockCount(db)),
+    badgeTitle: (tr) => tr('Kam qolgan yoki tugagan materiallar', 'Заканчивающиеся или закончившиеся материалы'),
+  },
   { to: '/admin/payroll', label: (tr) => tr('Vrachlar ulushi', 'Доли врачей'), icon: HandCoins, roles: ['admin'], group: 'admin' },
+  { to: '/admin/expenses', label: (tr) => tr('Xarajatlar', 'Расходы'), icon: PiggyBank, roles: ['admin'], group: 'admin' },
   { to: '/admin/services', label: (tr) => tr('Preyskurant', 'Прейскурант'), icon: ReceiptText, roles: ['admin'], group: 'admin' },
   { to: '/admin/staff', label: (tr) => tr('Xodimlar', 'Сотрудники'), icon: UserCog, roles: ['admin'], group: 'admin' },
   { to: '/admin/wards', label: (tr) => tr('Qavat va palatalar', 'Этажи и палаты'), icon: Building2, roles: ['admin'], group: 'admin' },

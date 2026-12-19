@@ -56,7 +56,7 @@ function RouteError() {
   )
 }
 
-const STAFF_ALL: Role[] = ['admin', 'reception', 'doctor', 'nurse', 'lab', 'diagnostics', 'physio']
+const STAFF_ALL: Role[] = ['admin', 'reception', 'doctor', 'nurse', 'head_nurse', 'lab', 'diagnostics', 'physio']
 
 export const router = createBrowserRouter([
   { path: '/login', Component: LoginPage, ErrorBoundary: RouteError },
@@ -94,6 +94,7 @@ export const router = createBrowserRouter([
               { path: 'reception', ...page(() => import('@/pages/reception/ReceptionPage')) },
               { path: 'cashier', ...page(() => import('@/pages/reception/CashierPage')) },
               { path: 'inpatients', ...page(() => import('@/pages/reception/InpatientsPage')) },
+              { path: 'follow-ups', ...page(() => import('@/pages/reception/FollowUpsPage')) },
             ],
           ),
           guarded(
@@ -103,8 +104,8 @@ export const router = createBrowserRouter([
               { path: 'patients/:id', ...page(() => import('@/pages/patients/PatientCardPage')) },
             ],
           ),
-          guarded(['doctor', 'admin', 'reception', 'nurse'], [{ path: 'stays/:id', ...page(() => import('@/pages/stays/StayPage')) }]),
-          guarded(['admin', 'reception', 'doctor', 'nurse'], [{ path: 'wards', ...page(() => import('@/pages/wards/WardMapPage')) }]),
+          guarded(['doctor', 'admin', 'reception', 'nurse', 'head_nurse'], [{ path: 'stays/:id', ...page(() => import('@/pages/stays/StayPage')) }]),
+          guarded(['admin', 'reception', 'doctor', 'nurse', 'head_nurse'], [{ path: 'wards', ...page(() => import('@/pages/wards/WardMapPage')) }]),
           guarded(
             ['doctor'],
             [
@@ -114,6 +115,8 @@ export const router = createBrowserRouter([
           ),
           guarded(['doctor', 'admin'], [{ path: 'doctor/visit/:id', ...page(() => import('@/pages/doctor/VisitPage')) }]),
           guarded(['nurse'], [{ path: 'nurse', ...page(() => import('@/pages/nurse/NurseTasksPage')) }]),
+          guarded(['head_nurse', 'lab', 'admin'], [{ path: 'stock', ...page(() => import('@/pages/stock/StockPage')) }]),
+          guarded(['head_nurse', 'admin'], [{ path: 'nurse-control', ...page(() => import('@/pages/nurse-control/NurseControlPage')) }]),
           guarded(
             ['lab', 'admin'],
             [
@@ -140,6 +143,7 @@ export const router = createBrowserRouter([
               { path: 'admin/lab-tests', ...page(() => import('@/pages/admin/LabCatalogPage')) },
               { path: 'admin/reports', ...page(() => import('@/pages/admin/ReportsPage')) },
               { path: 'admin/payroll', ...page(() => import('@/pages/admin/PayrollPage')) },
+              { path: 'admin/expenses', ...page(() => import('@/pages/admin/ExpensesPage')) },
               { path: 'admin/settings', ...page(() => import('@/pages/admin/SettingsPage')) },
             ],
           ),

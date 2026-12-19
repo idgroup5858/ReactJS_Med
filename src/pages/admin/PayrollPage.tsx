@@ -498,8 +498,8 @@ export default function PayrollPage() {
           <p>
             <b className="text-slate-800">{shareBasisLabel(tr, 'referral')}:</b>{' '}
             {tr(
-              "lab, IFA, UZI, EKG, fizio, massaj va boshqa toifalar — yo'llagan vrachga, shu toifa foizi bilan (registratura yo'llasa — hech kimga).",
-              'лаб., ИФА, УЗИ, ЭКГ, физио, массаж и др. категории — направившему врачу, по проценту этой категории (если направила регистратура — никому).',
+              "lab, IFA, UZI, EKG, fizio, massaj va boshqa toifalar — yo'llagan vrachga, shu toifa foizi bilan. Statsionar bemorni registratura yo'llasa — davolovchi vrachga, ambulator bemorni — hech kimga.",
+              'лаб., ИФА, УЗИ, ЭКГ, физио, массаж и др. категории — направившему врачу, по проценту этой категории. Стационарного пациента направила регистратура — лечащему врачу, амбулаторного — никому.',
             )}
           </p>
           <p>

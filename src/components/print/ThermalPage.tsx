@@ -5,6 +5,7 @@ import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { Button } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import { useTr } from '@/i18n'
+import { printPage } from '@/lib/desktop'
 
 const PAPER_MM = 80
 const PX_PER_MM = 96 / 25.4
@@ -12,14 +13,22 @@ const PX_PER_MM = 96 / 25.4
 /**
  * 80 mm termal chek printer uchun sahifa. Qog'oz kengligi 80 mm, bosiladigan qism ~72 mm (yon chekka 4 mm).
  * `@page` balandligi chek uzunligiga qarab o'lchanadi — bitta sahifa, ortiqcha bo'sh qog'oz chiqmaydi.
- * `?auto=1` — rasm/shriftlar yuklangach o'zi chop etadi. Kassa buni ko'rinmas iframe'da ochadi (`printInFrame`).
+ * `?auto=1` — rasm/shriftlar yuklangach o'zi chop etadi. Kassa buni ko'rinmas iframe'da ochadi (`printInFrame`),
+ * "Vita Med Printer" desktop dasturi — ko'rinmas oynada; u chek printeriga dialogsiz chop etadi (`lib/desktop.ts`).
  */
 export function ThermalPage({ children, ready = true }: { children: ReactNode; ready?: boolean }) {
   const tr = useTr()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const sheet = useRef<HTMLDivElement>(null)
+  const fit = useRef<(() => void) | undefined>(undefined)
   const auto = params.get('auto') === '1'
+
+  // chop etishdan oldin chek uzunligi qayta o'lchanadi: ko'rinmas oynada ResizeObserver kechikishi mumkin
+  const print = () => {
+    fit.current?.()
+    return printPage('receipt')
+  }
 
   useLayoutEffect(() => {
     const el = sheet.current
@@ -32,11 +41,13 @@ export function ThermalPage({ children, ready = true }: { children: ReactNode; r
       style.textContent = `@page { size: ${PAPER_MM}mm ${mm}mm; margin: 0; }`
     }
     update()
+    fit.current = update
     const ro = new ResizeObserver(update)
     ro.observe(el)
     return () => {
       ro.disconnect()
       style.remove()
+      fit.current = undefined
     }
   }, [])
 
@@ -49,16 +60,12 @@ export function ThermalPage({ children, ready = true }: { children: ReactNode; r
       // qayta yuklanganda yana chop etmasin
       setParams({}, { replace: true })
       const framed = window.parent !== window
-      window.addEventListener(
-        'afterprint',
-        () => {
-          // kassa ichidagi ko'rinmas iframe (printInFrame) — ota sahifaga xabar; alohida tab — yopiladi
-          if (framed) window.parent.postMessage('thermal:printed', window.location.origin)
-          else if (window.opener) window.close()
-        },
-        { once: true },
-      )
-      window.print()
+      void print().then((printed) => {
+        if (!printed) return
+        // kassa ichidagi ko'rinmas iframe (printInFrame) — ota sahifaga xabar; alohida tab — yopiladi
+        if (framed) window.parent.postMessage('thermal:printed', window.location.origin)
+        else if (window.opener) window.close()
+      })
     })
     return () => {
       cancelled = true
@@ -76,7 +83,7 @@ export function ThermalPage({ children, ready = true }: { children: ReactNode; r
           <ReceiptText size={14} /> {tr('Chek printer · 80 mm', 'Чековый принтер · 80 мм')}
         </span>
         <LanguageSwitcher />
-        <Button size="sm" variant="primary" icon={Printer} onClick={() => window.print()}>
+        <Button size="sm" variant="primary" icon={Printer} onClick={() => void print()}>
           {tr('Chop etish', 'Печать')}
         </Button>
       </div>

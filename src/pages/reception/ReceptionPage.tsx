@@ -31,11 +31,13 @@ import { createOrders, createVisit, type OrderItemInput } from '@/data/actions'
 import { useDb } from '@/data/db'
 import { consultPrice, followUpInfo, occupancyStats, stayLocation, unpaidItems } from '@/domain/clinic'
 import { todayISO } from '@/domain/dates'
+import type { FollowUp } from '@/domain/followUps'
 import { fmtMoney, fmtSum, fmtTime, patientName, shortName } from '@/domain/format'
 import type { Order, Patient, Visit } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
 import { showError, useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
+import { FollowUpReminder } from './followUpsUi'
 
 type Intent = NonNullable<Visit['intent']>
 
@@ -63,7 +65,8 @@ export default function ReceptionPage() {
   const [formOpen, setFormOpen] = useState(false)
   const [formQuery, setFormQuery] = useState('')
   const [intent, setIntent] = useState<Intent>('ambulatory')
-  const [doctorId, setDoctorId] = useState<string | null>(null)
+  // "Qayta ko'riklar" sahifasidan "Qabulga yozish": `?patient=…&doctor=…` — vrach oldindan tanlangan
+  const [doctorId, setDoctorId] = useState<string | null>(() => params.get('doctor'))
   const [withServices, setWithServices] = useState(false)
   const [items, setItems] = useState<OrderItemInput[]>([])
   const [partial, setPartial] = useState<VisitOnly | null>(null)
@@ -82,7 +85,15 @@ export default function ReceptionPage() {
     const next = new URLSearchParams(params)
     if (p) next.set('patient', p.id)
     else next.delete('patient')
+    next.delete('doctor')
     setParams(next, { replace: true })
+  }
+
+  /** Qayta ko'rik eslatmasidan: bemor va o'sha vrach tanlanadi (bepulmi — odatdagidek hisoblanadi). */
+  const registerFollowUp = (f: FollowUp) => {
+    if (!f.patient) return
+    selectPatient(f.patient)
+    setDoctorId(f.visit.doctorId)
   }
 
   const doctors = db.staff.filter((s) => s.role === 'doctor' && s.active)
@@ -182,6 +193,9 @@ export default function ReceptionPage() {
         <StatTile label={tr("Statsionar: band / jami o'rin", 'Стационар: занято / всего')} value={`${occ.occupied} / ${occ.total}`} hint={tr(`${occ.free} ta bo'sh o'rin`, `свободно: ${occ.free}`)} icon={BedDouble} />
       </div>
 
+      {/* qayta ko'rik: ertaga keladiganlar (bir kun oldin) va bugun hali kelmaganlar */}
+      <FollowUpReminder onRegister={registerFollowUp} />
+
       {/* bemor tanlash */}
       <Card className="relative overflow-visible">
         <div className="absolute inset-x-0 top-0 h-1 rounded-t-2xl bg-brand-gradient" />
@@ -217,7 +231,7 @@ export default function ReceptionPage() {
                 <b>
                   {stayLoc?.floorNumber}-{tr('qavat', 'этаж')}, {stayLoc?.room?.number}-{tr('palata', 'палата')}, {stayLoc?.bed}-{tr("o'rin", 'койка')}
                 </b>
-                · {tr("xizmatlar chiqishda hisoblanadi", 'услуги оплачиваются при выписке')}
+                · {tr("xizmatlar chiqishda hisoblanadi, yo'llanma ulushi — davolovchi vrachga", 'услуги оплачиваются при выписке, доля за направление — лечащему врачу')}
                 <Link to={`/stays/${activeStay.id}`} className="ml-auto font-semibold text-brand-600 hover:underline">
                   {tr('Kartani ochish', 'Открыть карту')} →
                 </Link>

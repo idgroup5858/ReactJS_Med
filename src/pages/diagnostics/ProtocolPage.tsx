@@ -17,6 +17,7 @@ import { useLoc, useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { confirmDialog, toast } from '@/lib/swal'
 import { isProtocolCategory, orderTemplates, protocolFieldFlag, queueSort } from '@/pages/lab/labUtil'
+import { StockWarning } from '@/pages/stock/StockWarning'
 
 export default function ProtocolPage() {
   const { id } = useParams()
@@ -169,6 +170,8 @@ function ProtocolForm({ order, patient, templates }: { order: Order; patient: Pa
               <PatientHeader patient={patient} link={me.role !== 'diagnostics'} compact />
             </CardBody>
           </Card>
+
+          <StockWarning order={order} />
 
           {!templates.length && (
             <Card>

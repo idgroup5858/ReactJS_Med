@@ -1,4 +1,4 @@
-import { ClipboardPlus, FlaskConical, Send } from 'lucide-react'
+import { ClipboardPlus, FlaskConical, Send, Stethoscope } from 'lucide-react'
 import { useState } from 'react'
 import { useMe } from '@/app/session'
 import { ResultActions } from '@/components/domain/ResultView'
@@ -9,9 +9,9 @@ import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { createOrders, type OrderItemInput } from '@/data/actions'
 import { useDb } from '@/data/db'
-import { orderQtySuffix } from '@/domain/clinic'
+import { findStaff, orderQtySuffix } from '@/domain/clinic'
 import { ageYears } from '@/domain/dates'
-import { fmtDate, fmtSum } from '@/domain/format'
+import { fmtDate, fmtSum, shortName } from '@/domain/format'
 import { categoryLabel } from '@/domain/labels'
 import { flagValue } from '@/domain/labNorms'
 import type { Db, ID, LabParam, Order, Patient } from '@/domain/types'
@@ -20,16 +20,21 @@ import { useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
 import { useLabNames } from '@/pages/lab/labNames'
 
-/** Tekshiruv / muolajaga yo'llanma berish (ServicePicker). Statsionar bo'lsa — hisob chiqishda. */
+/**
+ * Tekshiruv / muolajaga yo'llanma berish (ServicePicker). Statsionar bo'lsa — hisob chiqishda; vrach bo'lmagan xodim
+ * (qabulxona) yo'llasa — yo'llanma ulushi davolovchi vrachga (`orderReferrer`). [onDone] — yo'llanma berilgach.
+ */
 export function OrderModal({
   open,
   onClose,
+  onDone,
   patientId,
   visitId,
   stayId,
 }: {
   open: boolean
   onClose: () => void
+  onDone?: () => void
   patientId: ID
   visitId?: ID
   stayId?: ID
@@ -40,6 +45,8 @@ export function OrderModal({
   const [items, setItems] = useState<OrderItemInput[]>([])
   const total = itemsTotal(db.services, items)
   const [busy, run] = useBusy()
+  const stay = stayId ? db.stays.find((s) => s.id === stayId) : undefined
+  const attending = me.role !== 'doctor' ? findStaff(db, stay?.doctorId) : undefined
 
   // xato bo'lsa — oyna ochiq qoladi, tanlangan xizmatlar saqlanadi
   const submit = () => {
@@ -53,6 +60,7 @@ export function OrderModal({
       )
       setItems([])
       onClose()
+      onDone?.()
     })
   }
 
@@ -82,6 +90,15 @@ export function OrderModal({
         </>
       }
     >
+      {attending && (
+        <div className="mb-3 flex items-center gap-2 rounded-xl bg-sky-soft px-3 py-2 text-[13px] text-brand-800">
+          <Stethoscope size={16} className="shrink-0" />
+          <span>
+            {tr('Davolovchi vrach nomidan', 'От имени лечащего врача')}: <b>{shortName(attending.fullName)}</b> —{' '}
+            {tr("yo'llanma ulushi unga yoziladi", 'доля за направление начисляется ему')}
+          </span>
+        </div>
+      )}
       <ServicePicker value={items} onChange={setItems} />
     </Modal>
   )

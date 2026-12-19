@@ -38,27 +38,35 @@ function Sidebar({ onNavigate, onProfile }: { onNavigate?: () => void; onProfile
   const work = items.filter((i) => i.group === 'work')
   const admin = items.filter((i) => i.group === 'admin')
 
-  const link = (it: (typeof items)[number]) => (
-    <NavLink
-      key={it.to}
-      to={it.to}
-      end={it.end}
-      onClick={onNavigate}
-      className={({ isActive }) =>
-        cx(
-          'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition',
-          isActive ? 'bg-white text-brand-700 shadow-[0_6px_18px_-8px_rgb(0_0_0/0.35)]' : 'text-white/85 hover:bg-white/12 hover:text-white',
-        )
-      }
-    >
-      {({ isActive }) => (
-        <>
-          <it.icon size={18} className={isActive ? 'text-brand-500' : 'text-white/70 group-hover:text-white'} />
-          <span className="truncate">{it.label(tr)}</span>
-        </>
-      )}
-    </NavLink>
-  )
+  const link = (it: (typeof items)[number]) => {
+    const badge = it.badge?.(db, me.role) ?? 0
+    return (
+      <NavLink
+        key={it.to}
+        to={it.to}
+        end={it.end}
+        onClick={onNavigate}
+        className={({ isActive }) =>
+          cx(
+            'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition',
+            isActive ? 'bg-white text-brand-700 shadow-[0_6px_18px_-8px_rgb(0_0_0/0.35)]' : 'text-white/85 hover:bg-white/12 hover:text-white',
+          )
+        }
+      >
+        {({ isActive }) => (
+          <>
+            <it.icon size={18} className={isActive ? 'text-brand-500' : 'text-white/70 group-hover:text-white'} />
+            <span className="truncate">{it.label(tr)}</span>
+            {badge > 0 && (
+              <span title={it.badgeTitle?.(tr)} className="ml-auto min-w-5 rounded-full bg-amber-400 px-1.5 text-center text-[11px] leading-5 font-bold text-brand-950 tabular-nums">
+                {badge}
+              </span>
+            )}
+          </>
+        )}
+      </NavLink>
+    )
+  }
 
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-sidebar text-white">
@@ -135,7 +143,7 @@ function NurseShiftChip() {
 /** Ichki (detal) sahifalar va tarix bo'lmasa qaytiladigan joy. */
 const DETAIL_ROUTES: { re: RegExp; parent: (role: Role) => string }[] = [
   { re: /^\/patients\/[^/]+$/, parent: () => '/patients' },
-  { re: /^\/stays\/[^/]+$/, parent: (r) => (r === 'doctor' ? '/doctor/inpatients' : r === 'nurse' ? '/nurse' : '/inpatients') },
+  { re: /^\/stays\/[^/]+$/, parent: (r) => (r === 'doctor' ? '/doctor/inpatients' : r === 'nurse' ? '/nurse' : r === 'head_nurse' ? '/nurse-control' : '/inpatients') },
   { re: /^\/doctor\/visit\/[^/]+$/, parent: (r) => (r === 'doctor' ? '/doctor' : '/patients') },
   { re: /^\/lab\/[^/]+$/, parent: () => '/lab' },
   { re: /^\/diagnostics\/[^/]+$/, parent: () => '/diagnostics' },
@@ -173,25 +181,31 @@ function MobileTabBar({ onMenu }: { onMenu: () => void }) {
   const more = items.length > 5
   const shown = more ? items.slice(0, 4) : items
   const tab = 'flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-0.5 px-1 pt-1.5 pb-1 text-[10.5px] font-semibold transition'
-  const pill = (on: boolean) => cx('grid h-7 w-14 place-items-center rounded-full transition', on ? 'bg-brand-100 text-brand-700' : 'text-slate-500')
+  const pill = (on: boolean) => cx('relative grid h-7 w-14 place-items-center rounded-full transition', on ? 'bg-brand-100 text-brand-700' : 'text-slate-500')
   return (
     <nav
       aria-label={tr('Asosiy menyu', 'Основное меню')}
       className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(3_86_146/0.35)] backdrop-blur-md lg:hidden"
     >
       <div className="mx-auto flex max-w-xl">
-        {shown.map((it) => (
-          <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => cx(tab, isActive ? 'text-brand-700' : 'text-slate-500')}>
-            {({ isActive }) => (
-              <>
-                <span className={pill(isActive)}>
-                  <it.icon size={19} />
-                </span>
-                <span className="max-w-full truncate">{(it.short ?? it.label)(tr)}</span>
-              </>
-            )}
-          </NavLink>
-        ))}
+        {shown.map((it) => {
+          const badge = it.badge?.(db, me.role) ?? 0
+          return (
+            <NavLink key={it.to} to={it.to} end={it.end} className={({ isActive }) => cx(tab, isActive ? 'text-brand-700' : 'text-slate-500')}>
+              {({ isActive }) => (
+                <>
+                  <span className={pill(isActive)}>
+                    <it.icon size={19} />
+                    {badge > 0 && (
+                      <span className="absolute -top-1 right-1.5 min-w-4 rounded-full bg-amber-400 px-1 text-center text-[10px] leading-4 font-bold text-brand-950 tabular-nums">{badge}</span>
+                    )}
+                  </span>
+                  <span className="max-w-full truncate">{(it.short ?? it.label)(tr)}</span>
+                </>
+              )}
+            </NavLink>
+          )
+        })}
         {more && (
           <button type="button" onClick={onMenu} className={cx(tab, 'text-slate-500')}>
             <span className={pill(false)}>

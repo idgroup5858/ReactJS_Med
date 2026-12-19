@@ -27,6 +27,7 @@ const ROLE_TONE: Record<Role, BadgeTone> = {
   reception: 'blue',
   doctor: 'aqua',
   nurse: 'violet',
+  head_nurse: 'violet',
   lab: 'amber',
   diagnostics: 'blue',
   physio: 'gray',

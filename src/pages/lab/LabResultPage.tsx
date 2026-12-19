@@ -21,6 +21,7 @@ import { confirmDialog, toast } from '@/lib/swal'
 import { useLabNames } from './labNames'
 import { groupParams, isLabCategory, orderLabTest, queueSort } from './labUtil'
 import { FlagMark } from './LabResultsView'
+import { StockWarning } from '@/pages/stock/StockWarning'
 
 export default function LabResultPage() {
   const { id } = useParams()
@@ -155,6 +156,8 @@ function LabResultForm({ order, patient, test }: { order: Order; patient: Patien
               <PatientHeader patient={patient} link={me.role !== 'lab'} compact />
             </CardBody>
           </Card>
+
+          <StockWarning order={order} />
 
           <Card className="overflow-hidden">
             <CardHeader

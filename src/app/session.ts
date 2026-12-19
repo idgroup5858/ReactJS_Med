@@ -196,6 +196,8 @@ export function homePath(role: Role): string {
       return '/doctor'
     case 'nurse':
       return '/nurse'
+    case 'head_nurse':
+      return '/nurse-control'
     case 'lab':
       return '/lab'
     case 'diagnostics':

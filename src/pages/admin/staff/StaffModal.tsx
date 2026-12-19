@@ -43,9 +43,27 @@ interface Form {
 }
 
 const WITH_SPECIALTY: Role[] = ['doctor', 'diagnostics', 'physio', 'lab', 'admin']
+const NURSE_ONLY: Role[] = ['nurse']
 
-/** Xodim qo'shish / tahrirlash. O'zini nofaol qila olmaydi va admin rolini olib tashlay olmaydi. */
-export function StaffModal({ open, onClose, staff, meId, defaultRole }: { open: boolean; onClose: () => void; staff?: Staff; meId: string; defaultRole?: Role }) {
+/**
+ * Xodim qo'shish / tahrirlash. O'zini nofaol qila olmaydi va admin rolini olib tashlay olmaydi. [nurseOnly] — katta
+ * hamshira: faqat hamshira (rol o'zgarmaydi, ulush maydoni yo'q — admin qo'ygani serverda qoladi).
+ */
+export function StaffModal({
+  open,
+  onClose,
+  staff,
+  meId,
+  defaultRole,
+  nurseOnly,
+}: {
+  open: boolean
+  onClose: () => void
+  staff?: Staff
+  meId: string
+  defaultRole?: Role
+  nurseOnly?: boolean
+}) {
   const tr = useTr()
   const loc = useLoc()
   const db = useDb()
@@ -55,7 +73,7 @@ export function StaffModal({ open, onClose, staff, meId, defaultRole }: { open: 
   const [busy, run] = useBusy()
   const [form, setForm] = useState<Form>(() => ({
     fullName: staff?.fullName ?? '',
-    role: staff?.role ?? defaultRole ?? 'doctor',
+    role: nurseOnly ? 'nurse' : (staff?.role ?? defaultRole ?? 'doctor'),
     login: staff?.login ?? '',
     password: '',
     phone: staff?.phone ?? '+998 ',
@@ -172,8 +190,8 @@ export function StaffModal({ open, onClose, staff, meId, defaultRole }: { open: 
           <input className="input" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} placeholder={tr('Familiya Ism Otasining ismi', 'Фамилия Имя Отчество')} autoFocus={!staff} />
         </Field>
         <Field label={tr('Lavozim (rol)', 'Должность (роль)')} required hint={isSelf ? tr("O'z rolingizni o'zgartira olmaysiz", 'Нельзя изменить свою роль') : undefined}>
-          <select className="input" value={form.role} disabled={isSelf} onChange={(e) => set('role', e.target.value as Role)}>
-            {ROLES.map((r) => (
+          <select className="input" value={form.role} disabled={isSelf || nurseOnly} onChange={(e) => set('role', e.target.value as Role)}>
+            {(nurseOnly ? NURSE_ONLY : ROLES).map((r) => (
               <option key={r} value={r}>
                 {roleLabel(tr, r)}
               </option>
@@ -235,25 +253,27 @@ export function StaffModal({ open, onClose, staff, meId, defaultRole }: { open: 
             <input className="input tabular-nums" inputMode="numeric" value={form.consultPrice} onChange={(e) => set('consultPrice', e.target.value.replace(/\D/g, ''))} />
           </Field>
         )}
-        <Field
-          label={isDoctor ? tr('Xizmat ulushi, %', 'Доля за услуги, %') : tr('Ulush, %', 'Доля, %')}
-          error={err('sharePercent')}
-          hint={
-            isDoctor
-              ? tr("Qabul, statsionar, bajargan. Bo'sh — standart", 'Приём, стационар, выполнение. Пусто — стандарт')
-              : shareDefault
-                ? tr("Bo'sh — standart foiz (Sozlamalar)", 'Пусто — стандартный процент (Настройки)')
-                : tr('Ixtiyoriy: faqat bajargan xizmatlaridan', 'Необязательно: только с выполненных услуг')
-          }
-        >
-          <input
-            className="input tabular-nums"
-            inputMode="decimal"
-            value={form.sharePercent}
-            onChange={(e) => set('sharePercent', e.target.value.replace(/[^\d.,]/g, ''))}
-            placeholder={shareDefault ? tr(`${db.settings.defaultSharePercent}% (standart)`, `${db.settings.defaultSharePercent}% (стандарт)`) : '0'}
-          />
-        </Field>
+        {!nurseOnly && (
+          <Field
+            label={isDoctor ? tr('Xizmat ulushi, %', 'Доля за услуги, %') : tr('Ulush, %', 'Доля, %')}
+            error={err('sharePercent')}
+            hint={
+              isDoctor
+                ? tr("Qabul, statsionar, bajargan. Bo'sh — standart", 'Приём, стационар, выполнение. Пусто — стандарт')
+                : shareDefault
+                  ? tr("Bo'sh — standart foiz (Sozlamalar)", 'Пусто — стандартный процент (Настройки)')
+                  : tr('Ixtiyoriy: faqat bajargan xizmatlaridan', 'Необязательно: только с выполненных услуг')
+            }
+          >
+            <input
+              className="input tabular-nums"
+              inputMode="decimal"
+              value={form.sharePercent}
+              onChange={(e) => set('sharePercent', e.target.value.replace(/[^\d.,]/g, ''))}
+              placeholder={shareDefault ? tr(`${db.settings.defaultSharePercent}% (standart)`, `${db.settings.defaultSharePercent}% (стандарт)`) : '0'}
+            />
+          </Field>
+        )}
         {isDoctor && (
           <div className="sm:col-span-2">
             <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3">

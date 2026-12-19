@@ -57,6 +57,10 @@ export const EMPTY_DB: Db = {
   taskMarks: [],
   shifts: [],
   payrolls: [],
+  equipment: [],
+  stockItems: [],
+  stockMoves: [],
+  expenses: [],
   counters: { card: 0, stay: 0, order: 0, payment: 0 },
 }
 

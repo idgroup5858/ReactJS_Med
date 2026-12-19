@@ -79,7 +79,7 @@ function StayView({ stay }: { stay: Stay }) {
   const me = useMe()
   const db = useDb()
   const now = useNow(30_000)
-  const [tab, setTab] = useState<Tab>(me.role === 'nurse' ? 'today' : me.role === 'reception' ? 'bill' : 'sheet')
+  const [tab, setTab] = useState<Tab>(me.role === 'nurse' || me.role === 'head_nurse' ? 'today' : me.role === 'reception' ? 'bill' : 'sheet')
   const [moveOpen, setMoveOpen] = useState(false)
   const [dischargeOpen, setDischargeOpen] = useState(false)
   const [orderOpen, setOrderOpen] = useState(false)
@@ -91,6 +91,8 @@ function StayView({ stay }: { stay: Stay }) {
   const active = stay.status === 'active'
   const isDoctor = me.role === 'doctor'
   const canEdit = isDoctor && active
+  // tekshiruv / xizmatga yo'llash: vrach va qabulxona (qabulxona kiritsa — yo'llanma ulushi davolovchi vrachga)
+  const canOrder = active && (isDoctor || me.role === 'reception')
   const today = todayISO()
   const todayTasks = tasksForDate(db, today, now, stay.id)
   const ts = taskStats(todayTasks)
@@ -127,6 +129,11 @@ function StayView({ stay }: { stay: Stay }) {
                 <Button size="sm" variant="ghost" icon={Printer} onClick={() => window.open(`/print/stay-card/${stay.id}`, '_blank')}>
                   {tr('003-shakl', 'Форма 003')}
                 </Button>
+                {canOrder && (
+                  <Button size="sm" variant="secondary" icon={Send} onClick={() => setOrderOpen(true)}>
+                    {tr("Yo'llanma berish", 'Направить')}
+                  </Button>
+                )}
                 {canEdit && (
                   <>
                     <Button size="sm" variant="secondary" icon={ArrowRightLeft} onClick={() => setMoveOpen(true)}>
@@ -211,7 +218,7 @@ function StayView({ stay }: { stay: Stay }) {
           {tab === 'diary' && <Diary stay={stay} canEdit={canEdit} />}
           {tab === 'orders' && (
             <div className="space-y-3">
-              {canEdit && (
+              {canOrder && (
                 <div className="flex justify-end">
                   <Button size="sm" variant="primary" icon={Send} onClick={() => setOrderOpen(true)}>
                     {tr("Yo'llanma berish", 'Направить')}
@@ -227,7 +234,7 @@ function StayView({ stay }: { stay: Stay }) {
 
       {moveOpen && <AdmitModal open mode="move" onClose={() => setMoveOpen(false)} patientId={stay.patientId} stay={stay} />}
       {dischargeOpen && <DischargeModal stay={stay} onClose={() => setDischargeOpen(false)} onDone={() => setTab('bill')} />}
-      <OrderModal open={orderOpen} onClose={() => setOrderOpen(false)} patientId={stay.patientId} stayId={stay.id} />
+      {orderOpen && <OrderModal open onClose={() => setOrderOpen(false)} onDone={() => setTab('orders')} patientId={stay.patientId} stayId={stay.id} />}
     </div>
   )
 }

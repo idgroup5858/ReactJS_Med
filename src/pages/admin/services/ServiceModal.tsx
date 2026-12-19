@@ -1,4 +1,4 @@
-import { ReceiptText, Save } from 'lucide-react'
+import { Package, Plus, ReceiptText, Save, X } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
@@ -7,8 +7,9 @@ import { upsert } from '@/data/actions'
 import { uid, useDb } from '@/data/db'
 import { categoryOrder, findCategory, isBuiltinCategory } from '@/domain/categories'
 import { fmtMoney } from '@/domain/format'
+import { fmtQty, sortedItems } from '@/domain/stock'
 import { categoryLabel } from '@/domain/labels'
-import type { Service, ServiceCategory } from '@/domain/types'
+import type { ConsumptionNorm, Service, ServiceCategory } from '@/domain/types'
 import { useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
@@ -25,6 +26,8 @@ interface Form {
   protocolIds: string[]
   perUnit: boolean
   active: boolean
+  /** sklad sarfi: material + miqdor (matn — kiritish paytida "0,5" ham bo'lishi mumkin) */
+  consumption: { itemId: string; qty: string }[]
 }
 
 function toForm(s: Service | undefined, category: ServiceCategory): Form {
@@ -39,6 +42,7 @@ function toForm(s: Service | undefined, category: ServiceCategory): Form {
     protocolIds: s?.protocolIds ?? [],
     perUnit: s?.perUnit ?? category === 'massage',
     active: s?.active ?? true,
+    consumption: (s?.consumption ?? []).map((n) => ({ itemId: n.itemId, qty: String(n.qty) })),
   }
 }
 
@@ -56,12 +60,19 @@ export function ServiceModal({ open, onClose, service, category }: { open: boole
   const isProto = form.category === 'uzi' || form.category === 'ekg'
   const groups = [...new Map(db.services.filter((s) => s.category === form.category && s.group).map((s) => [s.group!.uz, s.group!])).values()]
   const priceNum = Number(form.price.replace(/\D/g, ''))
+  // sklad sarfi: material tanlanmagan qator e'tiborga olinmaydi; miqdor > 0, 3 kasrgacha; bir material — bir marta
+  const norms = form.consumption.filter((n) => n.itemId).map((n) => ({ itemId: n.itemId, qty: Number(n.qty.replace(',', '.')) }))
+  const normsBad = norms.some((n) => !(n.qty > 0) || Math.round(n.qty * 1000) !== n.qty * 1000) || new Set(norms.map((n) => n.itemId)).size !== norms.length
   const errors = {
     nameUz: !form.nameUz.trim() ? tr('Nomini kiriting', 'Введите название') : undefined,
     nameRu: !form.nameRu.trim() ? tr('Ruscha nomini kiriting', 'Введите название на русском') : undefined,
     price: form.price.replace(/\D/g, '') === '' ? tr('Narxni kiriting', 'Введите цену') : undefined,
+    consumption: normsBad ? tr("Miqdor 0 dan katta bo'lsin, material takrorlanmasin", 'Количество больше 0, материал без повторов') : undefined,
   }
-  const valid = !errors.nameUz && !errors.nameRu && !errors.price
+  const valid = !errors.nameUz && !errors.nameRu && !errors.price && !errors.consumption
+  const stockItems = sortedItems(db)
+  const course = form.category === 'massage' || form.category === 'physio' || !!findCategory(db, form.category)?.course
+  const setNorm = (i: number, patch: Partial<Form['consumption'][number]>) => set('consumption', form.consumption.map((n, j) => (j === i ? { ...n, ...patch } : n)))
 
   const save = async () => {
     setTried(true)
@@ -79,6 +90,7 @@ export function ServiceModal({ open, onClose, service, category }: { open: boole
       labTestId: isLab && form.labTestId ? form.labTestId : undefined,
       protocolIds: isProto && form.protocolIds.length ? form.protocolIds : undefined,
       perUnit: form.category === 'massage' ? form.perUnit : undefined,
+      consumption: norms.length ? norms.map((n): ConsumptionNorm => ({ itemId: n.itemId, qty: n.qty })) : undefined,
       sort: service && service.category === form.category ? service.sort : Math.max(0, ...sameCat.map((s) => s.sort)) + 1,
     }
     // oyna faqat saqlangandan keyin yopiladi (xatoda — ochiq qoladi)
@@ -209,6 +221,61 @@ export function ServiceModal({ open, onClose, service, category }: { open: boole
             </div>
           </div>
         )}
+
+        <Field
+          className="sm:col-span-2"
+          group
+          label={
+            <span className="inline-flex items-center gap-1.5">
+              <Package size={14} className="text-brand-500" />
+              {tr('Sklad sarfi', 'Расход со склада')}
+            </span>
+          }
+          error={tried ? errors.consumption : undefined}
+          hint={
+            course
+              ? tr("Har seans uchun. Kurs tugaganda (oxirgi seans) skladdan avtomatik hisobdan chiqadi", 'На один сеанс. Списывается со склада автоматически, когда курс завершён (последний сеанс)')
+              : tr("Natija tayyor bo'lganda skladdan avtomatik hisobdan chiqadi (bir marta)", 'Списывается со склада автоматически, когда результат готов (один раз)')
+          }
+        >
+          {stockItems.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-[13px] text-slate-400">
+              {tr("Skladda material yo'q — avval Sklad bo'limida material qo'shing", 'На складе нет материалов — сначала добавьте их в разделе «Склад»')}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {form.consumption.map((n, i) => {
+                const item = db.stockItems.find((x) => x.id === n.itemId)
+                return (
+                  <div key={i} className="flex items-center gap-2">
+                    <select className="input min-w-0 flex-1" value={n.itemId} onChange={(e) => setNorm(i, { itemId: e.target.value })}>
+                      <option value="">{tr('— material —', '— материал —')}</option>
+                      {stockItems
+                        .filter((x) => x.active || x.id === n.itemId)
+                        .map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.name} ({fmtQty(x.qty)} {x.unit})
+                          </option>
+                        ))}
+                    </select>
+                    <input
+                      className="input w-24 text-right tabular-nums"
+                      inputMode="decimal"
+                      value={n.qty}
+                      onChange={(e) => setNorm(i, { qty: e.target.value.replace(/[^\d.,]/g, '') })}
+                      aria-label={tr('Miqdor', 'Количество')}
+                    />
+                    <span className="w-12 truncate text-xs text-slate-500">{item?.unit}</span>
+                    <Button variant="ghost" size="sm" icon={X} onClick={() => set('consumption', form.consumption.filter((_, j) => j !== i))} title={tr("O'chirish", 'Удалить')} />
+                  </div>
+                )
+              })}
+              <Button variant="soft" size="sm" icon={Plus} onClick={() => set('consumption', [...form.consumption, { itemId: '', qty: '1' }])}>
+                {tr("Material qo'shish", 'Добавить материал')}
+              </Button>
+            </div>
+          )}
+        </Field>
 
         {form.category === 'massage' && (
           <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700 sm:col-span-2">

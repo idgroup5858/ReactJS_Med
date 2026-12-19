@@ -8,6 +8,9 @@ import {
   type AdmitInput,
   type CatalogKey,
   type ChangePasswordInput,
+  type EquipmentInput,
+  type ExpenseInput,
+  type FixTaskMarkInput,
   type MarkTaskInput,
   type OrderItemInput,
   type PatchBody,
@@ -15,6 +18,9 @@ import {
   type PrescriptionInput,
   type ProfileInput,
   type SettingsPatch,
+  type StockItemInput,
+  type StockReceiptInput,
+  type StockWriteOffInput,
   type StaffInput,
   type VisitPatch,
 } from '@/domain/inputs'
@@ -23,6 +29,8 @@ import type {
   CategoryPercents,
   Db,
   Diagnosis,
+  Equipment,
+  Expense,
   ID,
   ISODate,
   LabResult,
@@ -35,6 +43,8 @@ import type {
   ServiceCategoryDef,
   Specialty,
   Staff,
+  StockItem,
+  StockMove,
   Stay,
   StayOutcome,
   TaskMark,
@@ -215,6 +225,55 @@ export async function markTask(input: { rxId: ID; date: ISODate; time: string; s
 
 export async function unmarkTask(key: string): Promise<void> {
   await del(`/nurse/tasks/${seg(key)}`)
+}
+
+// ─────────────────────────── katta hamshira ───────────────────────────
+
+/** Hamshira yopishni unutgan smenani yopish (yopgan — tokendan). */
+export async function closeShiftFor(shiftId: ID, note?: string): Promise<void> {
+  await post<NurseShift>(`/head-nurse/shifts/${seg(shiftId)}/close`, { note })
+}
+
+/** Hamshira belgisini tuzatish: yangi holat va sababi (majburiy). */
+export async function fixTaskMark(key: string, input: FixTaskMarkInput): Promise<void> {
+  await put<TaskMark>(`/head-nurse/marks/${seg(key)}`, input)
+}
+
+/** Noto'g'ri qo'yilgan belgini o'chirish. */
+export async function removeTaskMark(key: string): Promise<void> {
+  await del(`/head-nurse/marks/${seg(key)}`)
+}
+
+// ─────────────────────────── sklad va xarajatlar ───────────────────────────
+
+export function saveEquipment(input: EquipmentInput): Promise<Equipment> {
+  return put<Equipment>(`/stock/equipment/${seg(input.id)}`, input)
+}
+
+/** Material (qoldiq bu yerda o'zgarmaydi — faqat kirim / chiqim bilan). */
+export function saveStockItem(input: StockItemInput): Promise<StockItem> {
+  return put<StockItem>(`/stock/items/${seg(input.id)}`, input)
+}
+
+export async function receiveStock(input: StockReceiptInput): Promise<void> {
+  await post<StockMove>('/stock/receipts', input)
+}
+
+export async function writeOffStock(input: StockWriteOffInput): Promise<void> {
+  await post<StockMove>('/stock/write-offs', input)
+}
+
+/** Xato kiritilgan kirim / chiqimni bekor qilish (xizmatga sarf bekor qilinmaydi). */
+export async function removeStockMove(id: ID): Promise<void> {
+  await del(`/stock/moves/${seg(id)}`)
+}
+
+export async function saveExpense(input: ExpenseInput): Promise<void> {
+  await put<Expense>(`/expenses/${seg(input.id)}`, input)
+}
+
+export async function removeExpense(id: ID): Promise<void> {
+  await del(`/expenses/${seg(id)}`)
 }
 
 // ─────────────────────────── admin: katalog va xodimlar ───────────────────────────
