@@ -8,10 +8,13 @@ import { fmtDate, fmtDateTime, patientName, staffName } from '@/domain/format'
 import { sexLabel } from '@/domain/labels'
 import type { Order } from '@/domain/types'
 import { useTr } from '@/i18n'
-import { orderLabTest, resultUrl } from '@/pages/lab/labUtil'
+import { keepWholeOnPrint, orderLabTest, resultUrl } from '@/pages/lab/labUtil'
 import { LabResultsTable } from '@/pages/lab/LabResultsView'
 
-/** Laboratoriya natijasi blankasi. `?ids=a,b,c` — bir bemorning bir nechta tahlili bitta varaqda. */
+/**
+ * Laboratoriya natijasi blankasi. `?ids=a,b,c` — bir bemorning bir nechta tahlili bitta varaqda, jadvallar birin-ketin
+ * (bir guruhdagi tahlillar — `labSheetOrders`).
+ */
 export default function LabPrint() {
   const { id = '' } = useParams()
   const [search] = useSearchParams()
@@ -73,9 +76,10 @@ export default function LabPrint() {
       <div className="space-y-5">
         {orders.map((o) => {
           const test = orderLabTest(db, o)
+          // kichik jadval butun turadi; kattasi bo'sh joy qoldirmay davom etadi (sarlavha jadvaldan ajralmaydi)
           return (
-            <section key={o.id} className="break-inside-avoid-page">
-              <div className="mb-1.5 flex items-baseline gap-2 border-b border-brand-200 pb-1">
+            <section key={o.id} className={keepWholeOnPrint(db, o) ? 'break-inside-avoid' : undefined}>
+              <div className="mb-1.5 flex items-baseline gap-2 border-b border-brand-200 pb-1 break-after-avoid">
                 <div className="flex-1 text-[13px] font-bold text-brand-900 uppercase">{test?.name ?? o.title.ru}</div>
                 {test && <div className="text-[11px] text-slate-500">{test.sample}</div>}
               </div>

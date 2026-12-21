@@ -10,16 +10,17 @@ import { cyr, useLang, type Lang } from '@/i18n'
 
 type Named = Pick<LabTest | LabParam, 'name' | 'nameUz'>
 
-function uzText(uz: string | undefined, lang: Lang): string | undefined {
+/** [ru] — ruscha nomi: kirillchada ruscha atama va lotincha qisqartma shundayligicha qoladi ("Кальций", "HbA1c"). */
+function uzText(uz: string | undefined, lang: Lang, ru: string): string | undefined {
   const text = uz?.trim()
   if (!text || lang === 'ru') return undefined
-  return lang === 'oz' ? cyr(text) : text
+  return lang === 'oz' ? cyr(text, ru) : text
 }
 
 /** Tahlil yoki ko'rsatkich nomi — [lang] tilida. */
 export function labName(item: Named | undefined, lang: Lang): string {
   if (!item) return ''
-  return uzText(item.nameUz, lang) ?? item.name
+  return uzText(item.nameUz, lang, item.name) ?? item.name
 }
 
 const GROUPS: Record<string, string> = {
@@ -58,9 +59,9 @@ const SAMPLES: Record<string, string> = {
   кал: 'najas',
 }
 
-export const labGroupName = (group: string, lang: Lang) => uzText(GROUPS[group], lang) ?? group
-export const labSectionName = (section: string, lang: Lang) => uzText(SECTIONS[section], lang) ?? section
-export const labSampleName = (sample: string, lang: Lang) => uzText(SAMPLES[sample], lang) ?? sample
+export const labGroupName = (group: string, lang: Lang) => uzText(GROUPS[group], lang, group) ?? group
+export const labSectionName = (section: string, lang: Lang) => uzText(SECTIONS[section], lang, section) ?? section
+export const labSampleName = (sample: string, lang: Lang) => uzText(SAMPLES[sample], lang, sample) ?? sample
 
 /** Komponent ichida: joriy tildagi nomlar. */
 export function useLabNames() {
@@ -76,7 +77,7 @@ export function useLabNames() {
 
 /** Qidiruv uchun matn: ikkala tildagi nom (kirillchasi ham), qisqartma, guruh — tanlangan tildan qat'i nazar topiladi. */
 export function labSearchText(t: LabTest): string {
-  const parts = [t.id, t.name, t.nameUz, t.nameUz && cyr(t.nameUz), t.group, GROUPS[t.group]]
-  for (const p of t.params) parts.push(p.name, p.nameUz, p.nameUz && cyr(p.nameUz), p.abbr)
+  const parts = [t.id, t.name, t.nameUz, t.nameUz && cyr(t.nameUz), t.nameUz && cyr(t.nameUz, t.name), t.group, GROUPS[t.group]]
+  for (const p of t.params) parts.push(p.name, p.nameUz, p.nameUz && cyr(p.nameUz), p.nameUz && cyr(p.nameUz, p.name), p.abbr)
   return norm(parts.filter(Boolean).join(' '))
 }

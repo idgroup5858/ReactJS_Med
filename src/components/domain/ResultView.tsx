@@ -7,10 +7,10 @@ import { Modal } from '@/components/ui/Modal'
 import { useDb } from '@/data/db'
 import { fmtDateTime, staffName } from '@/domain/format'
 import { categoryLabel } from '@/domain/labels'
-import type { Order } from '@/domain/types'
+import type { Db, ID, Order } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
 import { ProtocolView } from '@/pages/diagnostics/ProtocolView'
-import { orderLabTest, orderTemplates } from '@/pages/lab/labUtil'
+import { labPrintPath, labSheetOrders, orderLabTest, orderTemplates } from '@/pages/lab/labUtil'
 import { LabResultsTable } from '@/pages/lab/LabResultsView'
 
 /** Natijasi bor yo'llanma turi (tayyor bo'lsa). */
@@ -21,9 +21,10 @@ export function resultKind(o: Order): 'lab' | 'protocol' | undefined {
   return undefined
 }
 
-export function resultPrintHref(o: Order): string | undefined {
+/** Chop etish havolasi. Tahlil — guruhdoshlari bilan bitta varaqda (`labSheetOrders`). */
+export function resultPrintHref(db: Db, o: Order): string | undefined {
   const kind = resultKind(o)
-  return kind === 'lab' ? `/print/lab/${o.id}` : kind === 'protocol' ? `/print/protocol/${o.id}` : undefined
+  return kind === 'lab' ? labPrintPath(labSheetOrders(db, o)) : kind === 'protocol' ? `/print/protocol/${o.id}` : undefined
 }
 
 /** Natija mazmuni (laboratoriya jadvali yoki UZI/EKG bayonnomasi) — oyna va kasallik tarixi uchun ([print] — chop etish: tahlil nomlari rus tilida). */
@@ -37,11 +38,11 @@ export function ResultBody({ order, print }: { order: Order; print?: boolean }) 
 }
 
 /** Natijani ko'rish oynasi. */
-export function ResultModal({ order, onClose }: { order: Order | undefined; onClose: () => void }) {
+export function ResultModal({ order, onClose, onPrint }: { order: Order | undefined; onClose: () => void; onPrint?: () => void }) {
   const tr = useTr()
   const loc = useLoc()
   const db = useDb()
-  const href = order && resultPrintHref(order)
+  const href = order && resultPrintHref(db, order)
   const executor = order && db.staff.find((s) => s.id === order.executorId)
   return (
     <Modal
@@ -65,7 +66,14 @@ export function ResultModal({ order, onClose }: { order: Order | undefined; onCl
             {tr('Yopish', 'Закрыть')}
           </Button>
           {href && (
-            <Button variant="secondary" icon={Printer} onClick={() => window.open(href, '_blank')}>
+            <Button
+              variant="secondary"
+              icon={Printer}
+              onClick={() => {
+                onPrint?.()
+                window.open(href, '_blank')
+              }}
+            >
               {tr('Chop etish', 'Печать')}
             </Button>
           )}
@@ -87,25 +95,38 @@ export function ResultModal({ order, onClose }: { order: Order | undefined; onCl
   )
 }
 
-/** "Ko'rish" + "Chop etish" tugmalari (natija tayyor bo'lsa). */
-export function ResultActions({ order, compact, className }: { order: Order; compact?: boolean; className?: string }) {
+/**
+ * "Ko'rish" + "Chop etish" tugmalari (natija tayyor bo'lsa).
+ * `onUse` — ko'rilgan/chop etilgan natijalar: ko'rishda — shu natija, chop etishda — varaqqa chiqqanlarning hammasi.
+ */
+export function ResultActions({ order, compact, className, onUse }: { order: Order; compact?: boolean; className?: string; onUse?: (ids: ID[]) => void }) {
   const tr = useTr()
+  const db = useDb()
   const [open, setOpen] = useState(false)
-  const href = resultPrintHref(order)
+  const href = resultPrintHref(db, order)
   if (!href) return null
+  const printed = () => onUse?.(labSheetOrders(db, order).map((o) => o.id))
   const btn = 'inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand-700 hover:bg-brand-50'
   return (
     <span className={cx('inline-flex items-center gap-0.5', className)} onClick={(e) => e.stopPropagation()}>
-      <button type="button" className={btn} onClick={() => setOpen(true)} title={tr("Natijani ko'rish", 'Посмотреть результат')}>
+      <button
+        type="button"
+        className={btn}
+        onClick={() => {
+          setOpen(true)
+          onUse?.([order.id])
+        }}
+        title={tr("Natijani ko'rish", 'Посмотреть результат')}
+      >
         <Eye size={14} />
         {!compact && tr("Ko'rish", 'Просмотр')}
       </button>
       {/* rel="opener" — yangi tab'ga sessiya (sessionStorage) o'tsin */}
-      <a href={href} target="_blank" rel="opener" className={btn} title={tr('Natijani chop etish', 'Печать результата')}>
+      <a href={href} target="_blank" rel="opener" className={btn} onClick={printed} title={tr('Natijani chop etish', 'Печать результата')}>
         <Printer size={14} />
         {!compact && tr('Chop etish', 'Печать')}
       </a>
-      <ResultModal order={open ? order : undefined} onClose={() => setOpen(false)} />
+      <ResultModal order={open ? order : undefined} onClose={() => setOpen(false)} onPrint={printed} />
     </span>
   )
 }

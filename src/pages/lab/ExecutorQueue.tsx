@@ -190,7 +190,8 @@ export function ExecutorQueue({
           />
         </Card>
       ) : (
-        <div className="grid gap-3 xl:grid-cols-2">
+        // items-start: har bir karta o'z mazmunicha — qo'shni karta uzun bo'lsa ham cho'zilmaydi
+        <div className="grid items-start gap-3 xl:grid-cols-2">
           {groups.map((g) => {
             const p = g.patient
             const place = stayPlace(db, g.orders[0], tr)

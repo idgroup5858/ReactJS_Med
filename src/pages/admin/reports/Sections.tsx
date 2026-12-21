@@ -4,12 +4,14 @@ import {
   BedDouble,
   CalendarRange,
   ChartColumn,
+  ChevronRight,
   CircleCheck,
   CircleSlash,
   CreditCard,
   Download,
   FlaskConical,
   Layers,
+  Megaphone,
   Receipt,
   SkipForward,
   Stethoscope,
@@ -19,20 +21,21 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { BarChart } from '@/components/charts/BarChart'
 import { fmtCompact } from '@/components/charts/format'
 import { HBarList } from '@/components/charts/HBarList'
 import { ViewToggle, type ChartView } from '@/components/charts/ViewToggle'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
+import { cx } from '@/components/ui/cx'
 import { Avatar, EmptyState, StatTile } from '@/components/ui/misc'
 import { Tabs } from '@/components/ui/Tabs'
 import { useDb } from '@/data/db'
 import { categoryOrder, isBuiltinCategory } from '@/domain/categories'
 import { clinicParts } from '@/domain/dates'
 import { fmtDateLong, fmtMoney, fmtSum } from '@/domain/format'
-import { categoryLabel, outcomeLabel, payMethodLabel } from '@/domain/labels'
+import { categoryLabel, outcomeLabel, patientSourceLabel, payMethodLabel } from '@/domain/labels'
 import type { ServiceCategory } from '@/domain/types'
 import { useLang, useLoc, useTr } from '@/i18n'
 import { labGroupName } from '@/pages/lab/labNames'
@@ -53,7 +56,9 @@ import {
   revenueKeyLabel,
   revenueTotal,
   serviceStats,
+  sourceStats,
   type Period,
+  type SourceKey,
 } from './stats'
 
 const fileSuffix = (p: Period) => (p.from === p.to ? p.from : `${p.from}_${p.to}`)
@@ -731,6 +736,151 @@ export function ExecSection({ period }: { period: Period }) {
         <CardBody>
           <HBarList items={labGroups.map((g) => ({ key: g.group, label: labGroupName(g.group, lang), value: g.count }))} format={(v) => v} emptyText={tr("Bu davrda tahlil yo'q", 'За период анализов нет')} />
         </CardBody>
+      </Card>
+    </div>
+  )
+}
+
+// ─────────────────────────── manbalar ───────────────────────────
+
+function ShareBar({ part, max, soft }: { part: number; max: number; soft?: boolean }) {
+  return (
+    <div className="h-2 w-24 rounded-r-[4px]">
+      {part > 0 && <div className={cx('h-full rounded-r-[4px]', soft ? 'bg-brand-300' : 'bg-brand-500')} style={{ width: `${Math.max(2, (part / max) * 100)}%` }} />}
+    </div>
+  )
+}
+
+export function SourcesSection({ period }: { period: Period }) {
+  const tr = useTr()
+  const db = useDb()
+  const rows = useMemo(() => sourceStats(db, period), [db, period])
+  const [open, setOpen] = useState<SourceKey | null>(null)
+  const total = rows.reduce((s, r) => s + r.patients, 0)
+  const revenue = rows.reduce((s, r) => s + r.revenue, 0)
+  const max = Math.max(1, ...rows.map((r) => r.patients))
+  const top = rows.find((r) => r.source !== 'unknown' && r.patients > 0)
+  const label = (s: SourceKey) => (s === 'unknown' ? tr("Noma'lum (manbasi yozilmagan)", 'Неизвестно (источник не указан)') : patientSourceLabel(tr, s))
+  const noteText = (n: string) => n || tr('(tafsilotsiz)', '(без уточнения)')
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatTile label={tr('Yangi bemorlar', 'Новые пациенты')} value={total} hint={tr("shu davrda ro'yxatga olingan", 'зарегистрировано за период')} icon={Users} />
+        <StatTile
+          label={tr("Eng ko'p olib kelgan", 'Больше всего привёл')}
+          value={top ? label(top.source) : '—'}
+          hint={top ? `${top.patients} ${tr('bemor', 'пац.')} · ${pct(top.patients, total)}` : undefined}
+          icon={Megaphone}
+          accent="aqua"
+        />
+        <StatTile
+          label={tr('Yangi bemorlar tushumi', 'Выручка от новых пациентов')}
+          value={<Money n={revenue} />}
+          hint={tr("ularning shu davrdagi to'lovlari", 'их оплаты за период')}
+          icon={Wallet}
+          accent="navy"
+        />
+      </div>
+
+      <Card className="overflow-hidden">
+        <CardHeader
+          icon={Megaphone}
+          title={tr('Bemorlar qayerdan bilib keldi', 'Откуда пациенты узнали о клинике')}
+          subtitle={tr(
+            "Shu davrda ro'yxatga olingan bemorlar va ularning shu davrdagi to'lovlari. Qatorni bosing — kanal, banner, klinika bo'yicha",
+            'Пациенты, зарегистрированные за период, и их оплаты за период. Нажмите на строку — по каналам, баннерам, клиникам',
+          )}
+          actions={
+            <CsvButton
+              disabled={total === 0}
+              onClick={() =>
+                downloadCsv(
+                  `manbalar-${fileSuffix(period)}`,
+                  [tr('Manba', 'Источник'), tr('Tafsilot', 'Уточнение'), tr('Bemorlar', 'Пациенты'), tr('Ulush', 'Доля'), tr('Tushum', 'Выручка')],
+                  rows.flatMap((r) => [
+                    [label(r.source), '', r.patients, pct(r.patients, total), r.revenue],
+                    ...r.notes.map((n) => [label(r.source), noteText(n.note), n.patients, pct(n.patients, total), n.revenue]),
+                  ]),
+                )
+              }
+            />
+          }
+        />
+        {total === 0 ? (
+          <EmptyState icon={Users} title={tr("Bu davrda yangi bemor yo'q", 'За период новых пациентов нет')} />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{tr('Manba', 'Источник')}</th>
+                  <th className="text-right">{tr('Bemorlar', 'Пациенты')}</th>
+                  <th className="w-48 text-right">{tr('Ulush', 'Доля')}</th>
+                  <th className="text-right">{tr('Tushum', 'Выручка')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const expandable = r.notes.some((n) => n.note)
+                  const isOpen = expandable && open === r.source
+                  return (
+                    <Fragment key={r.source}>
+                      <tr className={cx(r.patients === 0 && 'text-slate-400')}>
+                        <td>
+                          {expandable ? (
+                            <button
+                              type="button"
+                              className="flex items-center gap-1.5 text-left font-medium text-slate-800 hover:text-brand-600"
+                              aria-expanded={isOpen}
+                              onClick={() => setOpen(isOpen ? null : r.source)}
+                            >
+                              <ChevronRight size={15} className={cx('shrink-0 text-slate-400 transition-transform', isOpen && 'rotate-90')} />
+                              {label(r.source)}
+                              <span className="text-xs font-normal text-slate-400">· {r.notes.length}</span>
+                            </button>
+                          ) : (
+                            <span className={cx('pl-[21px]', r.patients > 0 && 'font-medium text-slate-800')}>{label(r.source)}</span>
+                          )}
+                        </td>
+                        <td className="text-right font-semibold tabular-nums">{r.patients}</td>
+                        <td>
+                          <div className="flex items-center justify-end gap-2.5">
+                            <ShareBar part={r.patients} max={max} />
+                            <span className="w-10 text-right tabular-nums">{pct(r.patients, total)}</span>
+                          </div>
+                        </td>
+                        <td className="text-right font-semibold tabular-nums">{fmtMoney(r.revenue)}</td>
+                      </tr>
+                      {isOpen &&
+                        r.notes.map((n) => (
+                          <tr key={`${r.source}:${n.note}`} className="bg-slate-50/70 text-[13px]">
+                            <td className={cx('pl-12', n.note ? 'text-slate-700' : 'text-slate-400 italic')}>{noteText(n.note)}</td>
+                            <td className="text-right tabular-nums">{n.patients}</td>
+                            <td>
+                              <div className="flex items-center justify-end gap-2.5">
+                                <ShareBar part={n.patients} max={max} soft />
+                                <span className="w-10 text-right text-slate-500 tabular-nums">{pct(n.patients, total)}</span>
+                              </div>
+                            </td>
+                            <td className="text-right tabular-nums">{fmtMoney(n.revenue)}</td>
+                          </tr>
+                        ))}
+                    </Fragment>
+                  )
+                })}
+              </tbody>
+              <tfoot>
+                <TotalRow>
+                  <td>{tr('Jami', 'Итого')}</td>
+                  <td className="text-right tabular-nums">{total}</td>
+                  <td />
+                  <td className="text-right tabular-nums">{fmtMoney(revenue)}</td>
+                </TotalRow>
+              </tfoot>
+            </table>
+          </div>
+        )}
       </Card>
     </div>
   )

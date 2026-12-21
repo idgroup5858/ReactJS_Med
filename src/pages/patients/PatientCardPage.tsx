@@ -36,7 +36,7 @@ import { useDb } from '@/data/db'
 import { rxEndDate, stayBill, stayLocation, unpaidItems } from '@/domain/clinic'
 import { todayISO } from '@/domain/dates'
 import { fmtDate, fmtDateTime, fmtMoney, shortName } from '@/domain/format'
-import { categoryLabel, outcomeLabel, paymentMethodText, routeShort } from '@/domain/labels'
+import { categoryLabel, outcomeLabel, patientSourceLabel, paymentMethodText, routeShort } from '@/domain/labels'
 import type { Diagnosis, ISODateTime } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
 import { useOrderLabel } from '@/pages/reception/billing'
@@ -299,10 +299,13 @@ export default function PatientCardPage() {
             </div>
           )}
         </div>
-        <div className="grid gap-x-8 border-t border-slate-100 px-5 py-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-x-8 border-t border-slate-100 px-5 py-3 sm:grid-cols-2 lg:grid-cols-5">
           <InfoRow label={tr('Manzil', 'Адрес')}>{patient.address || '—'}</InfoRow>
           <InfoRow label={tr('Ish joyi', 'Место работы')}>{patient.workplace || '—'}</InfoRow>
           <InfoRow label={tr("Ro'yxatga olingan", 'Зарегистрирован')}>{fmtDate(patient.createdAt)}</InfoRow>
+          <InfoRow label={tr('Qayerdan bilib keldi', 'Откуда узнал')}>
+            {patient.source ? [patientSourceLabel(tr, patient.source), patient.sourceNote].filter(Boolean).join(' — ') : '—'}
+          </InfoRow>
           <InfoRow label={tr('Izoh', 'Примечание')}>{patient.note || '—'}</InfoRow>
         </div>
         {allDx.length > 0 && (

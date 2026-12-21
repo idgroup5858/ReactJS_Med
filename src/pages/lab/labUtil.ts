@@ -1,6 +1,8 @@
 import { stayLocation } from '@/domain/clinic'
+import { dateOf } from '@/domain/dates'
+import { pickNorm } from '@/domain/labNorms'
 import { resultTemplateIds } from '@/domain/protocols'
-import type { Db, LabParam, LabTest, Order, ProtocolField, ProtocolTemplate, ServiceCategory } from '@/domain/types'
+import type { Db, LabParam, LabTest, Order, ProtocolField, ProtocolTemplate, ServiceCategory, Sex } from '@/domain/types'
 import type { Tr } from '@/i18n'
 
 /** Laboratoriya, diagnostika va fizio sahifalari uchun umumiy yordamchilar. */
@@ -14,14 +16,74 @@ export function orderLabTest(db: Db, o: Order): LabTest | undefined {
   return s?.labTestId ? db.labTests.find((t) => t.id === s.labTestId) : undefined
 }
 
+/** Bir jinsga oid shablonlar: umumiy UZIda (jinsiy a'zolar) erkakka — prostata, ayolga — kichik chanoq. */
+const TEMPLATE_SEX: Record<string, Sex> = { prostate: 'M', pelvic: 'F' }
+
 /**
- * Buyurtmaning UZI/EKG shablonlari: xizmatdagi `protocolIds` (tartib saqlanadi), keyin saqlangan natijada qatnashgan,
- * lekin xizmatdan keyin uzilgan shablonlar — eski natija to'liq ko'rinsin.
+ * Buyurtmaning UZI/EKG shablonlari: xizmatdagi `protocolIds` (tartib saqlanadi; boshqa jinsga oidi — chiqmaydi), keyin
+ * saqlangan natijada qatnashgan, lekin xizmatdan keyin uzilgan shablonlar — eski natija to'liq ko'rinsin.
  */
 export function orderTemplates(db: Db, o: Order): ProtocolTemplate[] {
   const s = db.services.find((x) => x.id === o.serviceId)
-  const ids = new Set([...(s?.protocolIds ?? []), ...resultTemplateIds(o)])
+  const sex = db.patients.find((p) => p.id === o.patientId)?.sex
+  const fits = (id: string) => !sex || !TEMPLATE_SEX[id] || TEMPLATE_SEX[id] === sex
+  const ids = new Set([...(s?.protocolIds ?? []).filter(fits), ...resultTemplateIds(o)])
   return [...ids].map((id) => db.protocols.find((p) => p.id === id)).filter((t): t is ProtocolTemplate => !!t)
+}
+
+/** Xizmat guruhi kaliti ("Umumiy klinik tahlillar"); guruhsiz xizmat — undefined. */
+function serviceGroupKey(db: Db, o: Order): string | undefined {
+  const g = db.services.find((s) => s.id === o.serviceId)?.group
+  return (g?.uz || g?.ru || '').trim().toLowerCase() || undefined
+}
+
+/**
+ * Bitta varaqqa chiqadigan tahlillar (qog'oz tejaladi): shu bemorning, shu kuni yozilgan, bir guruhdagi
+ * (masalan, "Umumiy klinik tahlillar": qonning umumiy tahlili + gemoglobin + EChT) tayyor natijalari —
+ * jadvallar birin-ketin. Guruhsiz xizmat, tayyor bo'lmagan yoki laboratoriyaga oid bo'lmagan yo'llanma — o'zi yolg'iz.
+ */
+export function labSheetOrders(db: Db, o: Order): Order[] {
+  const group = o.status === 'done' && isLabCategory(o.category) ? serviceGroupKey(db, o) : undefined
+  if (!group) return [o]
+  const day = dateOf(o.createdAt)
+  const sortOf = (x: Order) => db.services.find((s) => s.id === x.serviceId)?.sort ?? 0
+  return db.orders
+    .filter((x) => x.patientId === o.patientId && x.status === 'done' && isLabCategory(x.category) && dateOf(x.createdAt) === day && serviceGroupKey(db, x) === group)
+    .sort((a, b) => sortOf(a) - sortOf(b) || a.no - b.no)
+}
+
+/** Laboratoriya blankasi havolasi: bir nechta yo'llanma — bitta varaqda (`?ids=`). */
+export function labPrintPath(orders: Order[]): string {
+  return `/print/lab/${orders[0].id}${orders.length > 1 ? `?ids=${orders.map((o) => o.id).join(',')}` : ''}`
+}
+
+/** Chop etishda shu qatorgacha bo'lgan jadval varaqlar orasida bo'linmaydi. */
+const KEEP_WHOLE_ROWS = 12
+
+/**
+ * Chop etish: kichik tahlil jadvali (sarlavha + bir necha qator) varaq oxirida bo'linib ketmasin — butunligicha turadi.
+ * Kattasi (va UZI/EKG bayonnomasi) esa bo'sh joy qoldirmay shu varaqdan boshlanib, keyingisida davom etadi.
+ */
+export function keepWholeOnPrint(db: Db, o: Order): boolean {
+  if (!isLabCategory(o.category)) return false
+  const values = o.lab?.values ?? {}
+  return (orderLabTest(db, o)?.params ?? []).filter((p) => values[p.id]?.trim()).length <= KEEP_WHOLE_ROWS
+}
+
+/**
+ * "Me'yor bilan to'ldirish" qiymati (laborant keyin faqat farq qilganini o'zgartiradi):
+ *  - tanlov — me'yoriy javob (birinchi variant); me'yori yo'q tanlov (qon guruhi, rezus: normText "—") — yo'q;
+ *  - son — bemorning jinsi va yoshiga mos me'yor oralig'ining o'rtasi ("до 41" — 0 dan), blankadagi me'yor yozuvi
+ *    aniqligida: "3,50 – 9,50" → "6,50", "115 – 150" → "133"; faqat pastki chegarasi bo'lsa — yo'q;
+ *  - matn (izoh, miqdor) — yo'q.
+ */
+export function labNormalValue(p: LabParam, sex: Sex, age: number): string | undefined {
+  if (p.kind === 'select') return p.options?.length && p.normText.trim() !== '—' ? p.options[0] : undefined
+  if (p.kind !== 'number') return undefined
+  const n = pickNorm(p, sex, age)
+  if (n?.max === undefined) return undefined
+  const decimals = Math.max(0, ...[...p.normText.matchAll(/\d[.,](\d+)/g)].map((m) => m[1].length))
+  return (((n.min ?? 0) + n.max) / 2).toFixed(decimals).replace('.', ',')
 }
 
 /** Parametrlarni bo'limlar bo'yicha (ketma-ketlik saqlanadi). */

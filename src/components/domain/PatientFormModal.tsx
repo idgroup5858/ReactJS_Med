@@ -1,15 +1,17 @@
 import { Save, UserPlus, UserRoundPen } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
 import { useMe } from '@/app/session'
 import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Modal'
 import { RadioGroup } from '@/components/ui/RadioGroup'
 import { createPatient, updatePatient, type PatientInput } from '@/data/actions'
-import { getDb } from '@/data/db'
+import { getDb, useDb } from '@/data/db'
 import { todayISO } from '@/domain/dates'
-import { BLOOD_GROUPS, sexLabel } from '@/domain/labels'
-import type { BloodGroup, Patient, Sex } from '@/domain/types'
+import { PATIENT_SOURCES, SOURCE_NOTE_REQUIRED } from '@/domain/inputs'
+import { BLOOD_GROUPS, patientSourceLabel, patientSourceNoteHint, patientSourceNoteLabel, sexLabel } from '@/domain/labels'
+import { sourceNoteSuggestions } from '@/domain/sources'
+import type { BloodGroup, Patient, PatientSource, Sex } from '@/domain/types'
 import { useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
@@ -27,6 +29,8 @@ interface FormState {
   allergies: string
   workplace: string
   note: string
+  source: PatientSource | ''
+  sourceNote: string
 }
 
 const EMPTY: FormState = {
@@ -42,6 +46,8 @@ const EMPTY: FormState = {
   allergies: '',
   workplace: '',
   note: '',
+  source: '',
+  sourceNote: '',
 }
 
 /** "+998 90 123 45 67" ko'rinishiga keltirish (yozish paytida). */
@@ -67,6 +73,8 @@ function fromPatient(p: Patient): FormState {
     allergies: p.allergies ?? '',
     workplace: p.workplace ?? '',
     note: p.note ?? '',
+    source: p.source ?? '',
+    sourceNote: p.sourceNote ?? '',
   }
 }
 
@@ -103,6 +111,10 @@ function PatientFormBody({ onClose, patient, initialQuery, onSaved }: PatientFor
   const [busy, run] = useBusy()
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((s) => ({ ...s, [k]: v }))
+  const db = useDb()
+  const noteListId = useId()
+  // shu manba bo'yicha avval yozilgan kanal / banner / klinika nomlari — bir nom har xil yozilib ketmasin
+  const noteSuggestions = useMemo(() => (f.source ? sourceNoteSuggestions(db, f.source) : []), [db, f.source])
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
@@ -115,6 +127,9 @@ function PatientFormBody({ onClose, patient, initialQuery, onSaved }: PatientFor
     if (!f.sex) errs.sex = tr('Jinsini tanlang', 'Выберите пол')
     const digits = f.phone.replace(/\D/g, '')
     if (digits.length !== 12) errs.phone = tr("Telefon raqami to'liq emas", 'Неполный номер телефона')
+    // manba: yangi bemorda majburiy; eski bemorda (maydon qo'shilishidan oldingi) — bo'sh qoldirsa bo'ladi
+    if (!f.source && (!patient || patient.source)) errs.source = tr('Qayerdan bilib kelganini tanlang', 'Выберите, откуда узнал')
+    if (f.source && SOURCE_NOTE_REQUIRED.includes(f.source) && !f.sourceNote.trim()) errs.sourceNote = required
     setErrors(errs)
     if (Object.keys(errs).length) return
 
@@ -131,6 +146,8 @@ function PatientFormBody({ onClose, patient, initialQuery, onSaved }: PatientFor
       allergies: f.allergies.trim() || undefined,
       workplace: f.workplace.trim() || undefined,
       note: f.note.trim() || undefined,
+      source: f.source || undefined,
+      sourceNote: (f.source && f.sourceNote.trim()) || undefined,
     }
     // serverga: xato bo'lsa — xabar chiqadi, oyna ochiq qoladi
     void run(async () => {
@@ -211,6 +228,34 @@ function PatientFormBody({ onClose, patient, initialQuery, onSaved }: PatientFor
         <Field label={tr('Ish joyi, kasbi', 'Место работы, профессия')}>
           <input className="input" value={f.workplace} onChange={(e) => set('workplace', e.target.value)} />
         </Field>
+
+        <Field label={tr('Qayerdan bilib keldi', 'Откуда узнал о клинике')} required={!patient || !!patient.source} error={errors.source}>
+          <select className="input" value={f.source} onChange={(e) => set('source', e.target.value as PatientSource | '')}>
+            <option value="">—</option>
+            {PATIENT_SOURCES.map((s) => (
+              <option key={s} value={s}>
+                {patientSourceLabel(tr, s)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {f.source && (
+          <Field label={patientSourceNoteLabel(tr, f.source)} required={SOURCE_NOTE_REQUIRED.includes(f.source)} error={errors.sourceNote} className="sm:col-span-2">
+            <input
+              className="input"
+              list={noteListId}
+              maxLength={300}
+              placeholder={patientSourceNoteHint(tr, f.source)}
+              value={f.sourceNote}
+              onChange={(e) => set('sourceNote', e.target.value)}
+            />
+            <datalist id={noteListId}>
+              {noteSuggestions.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+          </Field>
+        )}
 
         <Field
           label={tr("Allergiya (dorilarning nojo'ya ta'siri)", 'Аллергия (побочное действие лекарств)')}

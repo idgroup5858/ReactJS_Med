@@ -10,6 +10,7 @@ import { fmtDate, fmtDateTime, fmtPhone, patientName, shortName, staffName } fro
 import { categoryLabel, diagnosisKindLabel, outcomeLabel, routeShort, sexLabel } from '@/domain/labels'
 import type { Diagnosis, ID, ISODateTime, Order, Prescription, Visit } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
+import { keepWholeOnPrint } from '@/pages/lab/labUtil'
 
 /**
  * To'liq elektron kasallik tarixi (A4): bemor ma'lumotlari, tashxislar ro'yxati, so'ng xronologik
@@ -252,7 +253,7 @@ export default function HistoryPrint() {
     if (!list.length) return null
     return (
       <div className="mt-1.5 space-y-2">
-        <div className="text-[11.5px] font-bold tracking-wide text-slate-600 uppercase">{tr('Tekshiruvlar va muolajalar', 'Обследования и процедуры')}</div>
+        <div className="text-[11.5px] font-bold tracking-wide text-slate-600 uppercase break-after-avoid">{tr('Tekshiruvlar va muolajalar', 'Обследования и процедуры')}</div>
         {list.map((o) => (
           <OrderResult key={o.id} order={o} />
         ))}
@@ -263,14 +264,21 @@ export default function HistoryPrint() {
   function OrderResult({ order: o, bare }: { order: Order; bare?: boolean }) {
     const kind = resultKind(o)
     const course = o.category === 'physio' || o.category === 'massage'
+    // kichik tahlil jadvali butun turadi; katta natija (UZI bayonnomasi, uzun jadval) bo'sh joy qoldirmay shu varaqdan
+    // boshlanib keyingisida davom etadi — avval butunligicha keyingi varaqqa o'tib, yarim bet bo'sh qolardi
     return (
-      <div className="break-inside-avoid-page">
+      <div className={keepWholeOnPrint(db, o) ? 'break-inside-avoid' : undefined}>
         {!bare && (
-          <div className="mb-1 flex items-baseline gap-2 text-[12px]">
+          <div className="mb-1 flex items-baseline gap-2 text-[12px] break-after-avoid">
             <b className="text-brand-900">{loc(o.title)}</b>
             <span className="text-slate-500">
               · {categoryLabel(tr, o.category)} · {fmtDate(o.doneAt ?? o.createdAt)}
             </span>
+          </div>
+        )}
+        {o.note && (
+          <div className="mb-1 text-[12px] text-slate-600 break-after-avoid">
+            {course ? tr('Soha', 'Область') : tr('Izoh', 'Примечание')}: {o.note}
           </div>
         )}
         {kind ? (
@@ -291,7 +299,7 @@ export default function HistoryPrint() {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mb-4">
-      <div className="mb-1.5 border-b-2 border-brand-700 pb-0.5 text-[13px] font-bold tracking-wide text-brand-900 uppercase">{title}</div>
+      <div className="mb-1.5 border-b-2 border-brand-700 pb-0.5 text-[13px] font-bold tracking-wide text-brand-900 uppercase break-after-avoid">{title}</div>
       {children}
     </section>
   )
@@ -300,7 +308,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Block({ at, title, who, tone, children }: { at: ISODateTime; title: string; who?: string; tone?: 'stay' | 'order'; children: ReactNode }) {
   return (
     <article className={tone === 'stay' ? 'rounded-md border border-brand-300 px-3 py-2' : 'border-l-2 border-brand-300 pl-3'}>
-      <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
+      {/* sana va sarlavha varaq oxirida yolg'iz qolmaydi — mazmuni bilan birga */}
+      <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-[12.5px] break-after-avoid">
         <span className="rounded bg-brand-50 px-1.5 py-0.5 font-semibold text-brand-800 tabular-nums print:bg-transparent print:px-0">{fmtDateTime(at)}</span>
         <b className="text-slate-900">{title}</b>
         {who && <span className="text-slate-600">· {who}</span>}

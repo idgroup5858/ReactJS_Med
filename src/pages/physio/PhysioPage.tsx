@@ -1,4 +1,4 @@
-import { Activity, BedDouble, CalendarCheck2, CheckCircle2, Clock, Hand, Hourglass, ListChecks, RotateCcw, Timer, Waves } from 'lucide-react'
+import { Activity, BedDouble, CalendarCheck2, CheckCircle2, Clock, Hand, Hourglass, ListChecks, MapPin, RotateCcw, Timer, Waves } from 'lucide-react'
 import { useState } from 'react'
 import { useMe } from '@/app/session'
 import { Badge } from '@/components/ui/Badge'
@@ -56,7 +56,7 @@ export default function PhysioPage() {
   const match = (o: Order) => {
     if (!needle) return true
     const p = db.patients.find((x) => x.id === o.patientId)
-    return norm(`${p ? patientName(p) : ''} ${p?.cardNo ?? ''} ${o.title.uz} ${o.title.ru} ${o.no}`).includes(needle)
+    return norm(`${p ? patientName(p) : ''} ${p?.cardNo ?? ''} ${o.title.uz} ${o.title.ru} ${o.no} ${o.note ?? ''}`).includes(needle)
   }
   // bugun hali seans bo'lmaganlar oldinda, keyin eski buyurtmalar
   const activeList = active.filter(match).sort((a, b) => doneToday(a) - doneToday(b) || a.createdAt.localeCompare(b.createdAt))
@@ -190,6 +190,7 @@ export default function PhysioPage() {
                           <td>
                             {loc(o.title)}
                             {o.units && <span className="ml-1 text-xs text-slate-500">· {o.units} Ed</span>}
+                            <AreaLine note={o.note} />
                           </td>
                           <td className="text-center tabular-nums">
                             {n} / {o.qty}
@@ -248,6 +249,7 @@ export default function PhysioPage() {
                           <td>
                             {loc(o.title)}
                             {o.units && <span className="ml-1 text-xs text-slate-500">· {o.units} Ed</span>}
+                            <AreaLine note={o.note} />
                           </td>
                           <td className="text-center tabular-nums">
                             {o.sessions?.length ?? 0} / {o.qty}
@@ -264,6 +266,17 @@ export default function PhysioPage() {
           )}
         </Card>
       )}
+    </div>
+  )
+}
+
+/** Jadvalda: vrach ko'rsatgan muolaja sohasi (izoh). */
+function AreaLine({ note }: { note?: string }) {
+  if (!note) return null
+  return (
+    <div className="mt-0.5 flex items-start gap-1 text-xs text-amber-700">
+      <MapPin size={11} className="mt-0.5 shrink-0" />
+      <span className="min-w-0 break-words">{note}</span>
     </div>
   )
 }
@@ -340,7 +353,14 @@ function CourseCard({
             )}
             {o.billing === 'stay' && !place && <Badge tone="violet">{tr('Statsionar', 'Стационар')}</Badge>}
           </div>
-          {o.note && <div className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">{o.note}</div>}
+          {o.note && (
+            <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[13px] text-amber-900">
+              <MapPin size={14} className="mt-0.5 shrink-0 text-amber-600" />
+              <span className="min-w-0 break-words">
+                <span className="font-semibold">{tr('Soha', 'Область')}:</span> {o.note}
+              </span>
+            </div>
+          )}
         </div>
 
         <div>

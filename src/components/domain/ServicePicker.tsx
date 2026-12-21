@@ -1,5 +1,6 @@
 import { Check, Minus, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { AreaNote } from '@/components/domain/AreaNote'
 import { SearchInput } from '@/components/ui/misc'
 import { Tabs } from '@/components/ui/Tabs'
 import { cx } from '@/components/ui/cx'
@@ -38,7 +39,8 @@ function Stepper({ value, onChange, min = 1, max = 30, suffix }: { value: number
 
 /**
  * Xizmat tanlash (qabulxona va vrach yo'llanmasi uchun): toifa → qidiruv → bosib tanlash.
- * Kurslar (fizio, massaj, kurs deb belgilangan qo'shilgan toifa) uchun seanslar soni, massajda — seansdagi birliklar (Ed).
+ * Kurslar (fizio, massaj, kurs deb belgilangan qo'shilgan toifa) uchun seanslar soni, massajda — seansdagi birliklar (Ed),
+ * fizio / massajda — muolaja sohasi (izoh). Qolganlariga izoh — "+ Izoh" bilan.
  * `categories` berilmasa — barcha faol toifalar (admin qo'shganlari ham).
  */
 export function ServicePicker({
@@ -57,9 +59,12 @@ export function ServicePicker({
   const db = useDb()
   const [cat, setCat] = useState<ServiceCategory | 'all'>('all')
   const [q, setQ] = useState('')
+  // tez tanlash tugmalari ochiq izoh (bittasi) — yangi qo'shilgan fizio/massaj yoki "+ Izoh" bosilgan xizmat
+  const [noteFor, setNoteFor] = useState<string>()
 
   const categories = useMemo(() => only ?? categoryOrder(db, true), [only, db])
   const isCourse = (s: Service) => isCourseCategory(db, s.category)
+  const hasArea = (s: Service) => s.category === 'physio' || s.category === 'massage'
   const services = useMemo(() => db.services.filter((s) => s.active && categories.includes(s.category)).sort((a, b) => a.sort - b.sort), [db.services, categories])
   const shown = services.filter((s) => {
     if (cat !== 'all' && s.category !== cat) return false
@@ -71,7 +76,10 @@ export function ServicePicker({
 
   const toggle = (s: Service) => {
     if (selected.has(s.id)) onChange(value.filter((v) => v.serviceId !== s.id))
-    else onChange([...value, { serviceId: s.id, qty: isCourse(s) ? 10 : 1, units: s.perUnit ? 3 : undefined }])
+    else {
+      onChange([...value, { serviceId: s.id, qty: isCourse(s) ? 10 : 1, units: s.perUnit ? 3 : undefined }])
+      if (hasArea(s)) setNoteFor(s.id)
+    }
   }
   const patch = (id: string, p: Partial<OrderItemInput>) => onChange(value.map((v) => (v.serviceId === id ? { ...v, ...p } : v)))
 
@@ -142,8 +150,23 @@ export function ServicePicker({
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
                   {isCourse(s) && <Stepper value={it.qty ?? 1} onChange={(v) => patch(s.id, { qty: v })} suffix={tr('seans', 'сеанс.')} />}
                   {s.perUnit && <Stepper value={it.units ?? 1} max={10} onChange={(v) => patch(s.id, { units: v })} suffix={tr('Ed', 'ед.')} />}
+                  {!hasArea(s) && it.note === undefined && noteFor !== s.id && (
+                    <button type="button" onClick={() => setNoteFor(s.id)} className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-slate-500 hover:text-brand-600">
+                      <Plus size={12} /> {tr('Izoh', 'Примечание')}
+                    </button>
+                  )}
                   <span className="ml-auto text-[13px] font-semibold text-brand-800 tabular-nums">{fmtMoney(total)}</span>
                 </div>
+                {(hasArea(s) || it.note !== undefined || noteFor === s.id) && (
+                  <AreaNote
+                    value={it.note ?? ''}
+                    onChange={(v) => patch(s.id, { note: v })}
+                    areas={hasArea(s)}
+                    open={noteFor === s.id}
+                    onOpen={() => setNoteFor(s.id)}
+                    autoFocus={!hasArea(s) && it.note === undefined}
+                  />
+                )}
               </div>
             )
           })}

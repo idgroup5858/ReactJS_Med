@@ -103,6 +103,7 @@ export default function VisitPrint() {
           {orders.map((o, i) => (
             <div key={o.id}>
               {i + 1}. {loc(o.title)} <span className="text-slate-500">({categoryLabel(tr, o.category)})</span>
+              {o.note && <span> — {o.note}</span>}
             </div>
           ))}
         </Block>

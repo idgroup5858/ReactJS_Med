@@ -65,18 +65,21 @@ export function useLang(): Lang {
 }
 
 const cyrCache = new Map<string, string>()
-export function cyr(uz: string): string {
-  let v = cyrCache.get(uz)
+/** Lotincha → kirillcha. [ru] — shu matnning ruschasi: undagi ruscha atamalar ("Кальций") va lotincha qisqartmalar
+ * (HbA1c) kirillchada ham shunday yoziladi ("Калсий", "ҲбА1ц" emas). */
+export function cyr(uz: string, ru?: string): string {
+  const key = ru ? `${uz}\u0000${ru}` : uz
+  let v = cyrCache.get(key)
   if (v === undefined) {
-    v = toCyrillic(uz)
-    cyrCache.set(uz, v)
+    v = toCyrillic(uz, ru)
+    cyrCache.set(key, v)
   }
   return v
 }
 
 export function translate(lang: Lang, uz: string, ru: string, oz?: string): string {
   if (lang === 'ru') return ru
-  if (lang === 'oz') return oz ?? cyr(uz)
+  if (lang === 'oz') return oz ?? cyr(uz, ru)
   return uz
 }
 

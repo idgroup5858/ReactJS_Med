@@ -70,10 +70,8 @@ export function ReadyResults() {
                   {executor && ` · ${shortName(executor.fullName)}`}
                 </div>
               </div>
-              {/* ko'rish yoki chop etish — ko'rilgan deb belgilanadi */}
-              <span onClickCapture={() => markResultsSeen([o.id])}>
-                <ResultActions order={o} />
-              </span>
+              {/* ko'rish yoki chop etish — ko'rilgan deb belgilanadi (chop etishda — bir varaqdagi guruhdoshlari ham) */}
+              <ResultActions order={o} onUse={markResultsSeen} />
             </div>
           )
         })}

@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, ChevronRight, FlaskConical, Printer, Save, TestTube } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ChevronRight, FlaskConical, Printer, Save, TestTube, Wand2 } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useMe } from '@/app/session'
@@ -13,13 +13,13 @@ import { saveLabResult } from '@/data/actions'
 import { useDb } from '@/data/db'
 import { ageYears, dateOf } from '@/domain/dates'
 import { fmtDateTime, staffName } from '@/domain/format'
-import { flagValue, normRange, pickNorm, type LabFlag } from '@/domain/labNorms'
+import { flagValue, type LabFlag } from '@/domain/labNorms'
 import type { LabParam, LabTest, Order, Patient } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { confirmDialog, toast } from '@/lib/swal'
 import { useLabNames } from './labNames'
-import { groupParams, isLabCategory, orderLabTest, queueSort } from './labUtil'
+import { groupParams, isLabCategory, labNormalValue, labPrintPath, labSheetOrders, orderLabTest, queueSort } from './labUtil'
 import { FlagMark } from './LabResultsView'
 import { StockWarning } from '@/pages/stock/StockWarning'
 
@@ -86,6 +86,22 @@ function LabResultForm({ order, patient, test }: { order: Order; patient: Patien
     touch()
   }
 
+  // me'yoriy qiymati bor ko'rsatkichlar (UZI'dagi "Me'yor bilan to'ldirish" kabi)
+  const normals = params.flatMap((p) => {
+    const v = labNormalValue(p, patient.sex, age)
+    return v ? [{ id: p.id, v }] : []
+  })
+
+  /** Me'yoriy qiymati bor barcha bo'sh ko'rsatkichlarni to'ldiradi; laborant faqat farq qilganini o'zgartiradi. */
+  const fillNormal = () => {
+    setValues((prev) => {
+      const next = { ...prev }
+      for (const { id, v } of normals) if (!next[id]?.trim()) next[id] = v
+      return next
+    })
+    touch()
+  }
+
   const payload = () => {
     const clean: Record<string, string> = {}
     for (const [k, v] of Object.entries(values)) if (v.trim()) clean[k] = v.trim()
@@ -140,8 +156,13 @@ function LabResultForm({ order, patient, test }: { order: Order; patient: Patien
         subtitle={`№${order.no}${test ? ` · ${ln.name(test)} · ${ln.sample(test.sample)}` : ''}`}
         actions={
           <>
+            {normals.length > 0 && (
+              <Button variant="soft" icon={Wand2} onClick={fillNormal}>
+                {tr("Me'yor bilan to'ldirish", 'Заполнить нормой')}
+              </Button>
+            )}
             {order.status === 'done' && (
-              <Button variant="primary" icon={Printer} onClick={() => window.open(`/print/lab/${order.id}`, '_blank')}>
+              <Button variant="primary" icon={Printer} onClick={() => window.open(labPrintPath(labSheetOrders(db, order)), '_blank')}>
                 {tr('Chop etish', 'Печать')}
               </Button>
             )}
@@ -201,7 +222,6 @@ function LabResultForm({ order, patient, test }: { order: Order; patient: Patien
                               param={p}
                               value={values[p.id] ?? ''}
                               flag={flags.get(p.id)}
-                              personal={p.norms.length > 1 ? normRange(pickNorm(p, patient.sex, age)) : ''}
                               onChange={(v) => set(p.id, v)}
                               inputRef={(el) => {
                                 inputs.current[i] = el
@@ -325,7 +345,6 @@ function ParamRow({
   param: p,
   value,
   flag,
-  personal,
   onChange,
   inputRef,
   onEnter,
@@ -333,12 +352,10 @@ function ParamRow({
   param: LabParam
   value: string
   flag: LabFlag | undefined
-  personal: string
   onChange: (v: string) => void
   inputRef: (el: HTMLInputElement | HTMLSelectElement | null) => void
   onEnter: () => void
 }) {
-  const tr = useTr()
   const ln = useLabNames()
   const bad = flag === 'high' || flag === 'low' || flag === 'abnormal'
   const fieldCls = cx('input input-sm', bad && 'border-rose-300 bg-rose-50/60 font-semibold text-rose-700')
@@ -383,14 +400,7 @@ function ParamRow({
         </div>
       </td>
       <td className="text-xs whitespace-nowrap text-slate-500">{p.unit}</td>
-      <td className="text-xs leading-snug whitespace-pre-line text-slate-500">
-        {p.normText}
-        {personal && (
-          <div className="mt-0.5 font-semibold text-brand-600">
-            {tr('bemor uchun', 'для пациента')}: {personal}
-          </div>
-        )}
-      </td>
+      <td className="text-xs leading-snug whitespace-pre-line text-slate-500">{p.normText}</td>
     </tr>
   )
 }

@@ -2,8 +2,26 @@ import { categoryOrder, findCategory, isBuiltinCategory, isCourseCategory } from
 import { currentBed, tasksForDate, taskStats, type TaskStats } from '@/domain/clinic'
 import { categoryLabel, PAY_METHODS } from '@/domain/labels'
 import { addDays, dateOf, diffDays, nowMs, todayISO } from '@/domain/dates'
+import { PATIENT_SOURCES } from '@/domain/inputs'
 import { paymentTenders } from '@/domain/payments'
-import type { Db, Floor, ID, ISODate, ISODateTime, LText, PaymentMethod, PayMethod, RoomType, ServiceCategory, Staff, Stay, StayOutcome } from '@/domain/types'
+import { groupBySourceNote } from '@/domain/sources'
+import type {
+  Db,
+  Floor,
+  ID,
+  ISODate,
+  ISODateTime,
+  LText,
+  Patient,
+  PatientSource,
+  PaymentMethod,
+  PayMethod,
+  RoomType,
+  ServiceCategory,
+  Staff,
+  Stay,
+  StayOutcome,
+} from '@/domain/types'
 import type { Tr } from '@/i18n'
 
 /**
@@ -383,6 +401,44 @@ export function execStats(db: Db, p: Period): { rows: ExecRow[]; labGroups: { gr
     groups.set(g, (groups.get(g) ?? 0) + 1)
   }
   return { rows, labGroups: [...groups.entries()].map(([group, count]) => ({ group, count })).sort((a, b) => b.count - a.count) }
+}
+
+// ─────────────────────────── manbalar ───────────────────────────
+
+/** 'unknown' — manba qo'shilishidan oldin ro'yxatga olingan (manbasi yozilmagan) bemorlar. */
+export type SourceKey = PatientSource | 'unknown'
+
+export interface SourceNoteRow {
+  /** '' — tafsilot yozilmagan */
+  note: string
+  patients: number
+  revenue: number
+}
+
+export interface SourceRow {
+  source: SourceKey
+  /** shu davrda ro'yxatga olingan bemorlar */
+  patients: number
+  /** shu bemorlarning shu davrdagi to'lovlari */
+  revenue: number
+  /** tafsilot bo'yicha: qaysi kanal, banner, klinika, kim tavsiya qilgan */
+  notes: SourceNoteRow[]
+}
+
+/** Shu davrda ro'yxatga olingan bemorlar qayerdan bilib kelgani va ularning shu davrdagi to'lovlari. */
+export function sourceStats(db: Db, p: Period): SourceRow[] {
+  const patients = db.patients.filter((x) => atIn(x.createdAt, p))
+  const paid = new Map<ID, number>()
+  for (const pay of paymentsIn(db, p)) paid.set(pay.patientId, (paid.get(pay.patientId) ?? 0) + pay.amount)
+  const revenueOf = (list: Patient[]) => sum(list, (x) => paid.get(x.id) ?? 0)
+  const row = (source: SourceKey): SourceRow => {
+    const mine = patients.filter((x) => (x.source ?? 'unknown') === source)
+    const notes = source === 'unknown' ? [] : groupBySourceNote(mine).map((g) => ({ note: g.note, patients: g.patients.length, revenue: revenueOf(g.patients) }))
+    return { source, patients: mine.length, revenue: revenueOf(mine), notes }
+  }
+  const known = PATIENT_SOURCES.map(row).sort((a, b) => b.patients - a.patients || b.revenue - a.revenue)
+  const unknown = row('unknown')
+  return unknown.patients > 0 ? [...known, unknown] : known
 }
 
 // ─────────────────────────── so'nggi harakatlar ───────────────────────────

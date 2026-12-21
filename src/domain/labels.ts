@@ -7,6 +7,7 @@ import type {
   EquipmentStatus,
   ExpenseCategory,
   OrderStatus,
+  PatientSource,
   Payment,
   PaymentMethod,
   PayMethod,
@@ -179,6 +180,65 @@ export function stockMoveLabel(tr: Tr, k: StockMoveKind): string {
       return tr('Xizmatga sarf', 'Расход на услугу')
     case 'out':
       return tr('Hisobdan chiqarildi', 'Списание')
+  }
+}
+
+export function patientSourceLabel(tr: Tr, s: PatientSource): string {
+  switch (s) {
+    case 'instagram':
+      return 'Instagram'
+    case 'telegram':
+      return 'Telegram'
+    case 'ads':
+      return tr('Reklama (banner, TV, radio)', 'Реклама (баннер, ТВ, радио)')
+    case 'recommendation':
+      return tr('Tanish-bilish / tavsiya', 'Знакомые / рекомендация')
+    case 'clinic':
+      return tr("Boshqa klinika / vrach yo'lladi", 'Направила другая клиника / врач')
+    case 'walk_in':
+      return tr("O'zi keldi", 'Пришёл сам')
+    case 'other':
+      return tr('Boshqa', 'Другое')
+  }
+}
+
+/** Manba tafsiloti maydonining yorlig'i (bemor formasi). */
+export function patientSourceNoteLabel(tr: Tr, s: PatientSource): string {
+  switch (s) {
+    case 'instagram':
+      return tr('Qaysi sahifa yoki post', 'Какая страница или пост')
+    case 'telegram':
+      return tr('Qaysi kanal yoki guruh', 'Какой канал или группа')
+    case 'ads':
+      return tr('Qayerdagi banner, qaysi TV yoki radio', 'Где баннер, какое ТВ или радио')
+    case 'recommendation':
+      return tr('Kim tavsiya qildi', 'Кто порекомендовал')
+    case 'clinic':
+      return tr('Klinika nomi, vrach', 'Название клиники, врач')
+    case 'walk_in':
+      return tr('Izoh', 'Примечание')
+    case 'other':
+      return tr('Nimadan bilib keldi', 'Откуда узнал')
+  }
+}
+
+/** Manba tafsiloti maydonidagi namuna. */
+export function patientSourceNoteHint(tr: Tr, s: PatientSource): string {
+  switch (s) {
+    case 'instagram':
+      return tr('Masalan: klinika sahifasi, blogger posti', 'Например: страница клиники, пост блогера')
+    case 'telegram':
+      return tr('Masalan: kanal nomi', 'Например: название канала')
+    case 'ads':
+      return tr('Masalan: Urganch, bozor oldidagi banner', 'Например: Ургенч, баннер у базара')
+    case 'recommendation':
+      return tr('Ism, telefon', 'Имя, телефон')
+    case 'clinic':
+      return tr('Masalan: Shifo Med — Karimov A.', 'Например: Шифо Мед — Каримов А.')
+    case 'walk_in':
+      return tr("Masalan: yonidan o'tib ketayotgan edi", 'Например: проходил мимо')
+    case 'other':
+      return tr('Qisqacha yozing', 'Кратко опишите')
   }
 }
 

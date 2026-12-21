@@ -179,6 +179,7 @@ export default function StayCardPrint() {
           {orders.map((o) => (
             <li key={o.id}>
               {localize('uz', o.title)} <span className="text-slate-500">({categoryLabel(uz, o.category)}, {fmtDate(o.createdAt)}{o.status === 'done' ? ', bajarilgan' : ''})</span>
+              {o.note && <span> — {o.note}</span>}
             </li>
           ))}
         </ol>

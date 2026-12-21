@@ -1,4 +1,4 @@
-import { ClipboardPlus, FlaskConical, Send, Stethoscope } from 'lucide-react'
+import { ClipboardPlus, FlaskConical, MapPin, Send, Stethoscope } from 'lucide-react'
 import { useState } from 'react'
 import { useMe } from '@/app/session'
 import { ResultActions } from '@/components/domain/ResultView'
@@ -149,6 +149,12 @@ export function OrdersList({ orders, showDate }: { orders: Order[]; showDate?: b
                   <span className="text-slate-400">{orderQtySuffix(o, lang === 'ru' ? 'ru' : 'uz')}</span>
                 </div>
                 <div className="text-[11px] text-slate-400">{categoryLabel(tr, o.category)}</div>
+                {o.note && (
+                  <div className="mt-0.5 flex items-start gap-1 text-xs text-amber-700">
+                    <MapPin size={11} className="mt-0.5 shrink-0" />
+                    <span className="min-w-0 break-words">{o.note}</span>
+                  </div>
+                )}
               </td>
               <td>
                 <OrderStatusBadge status={o.status} />

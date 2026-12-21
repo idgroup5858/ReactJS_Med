@@ -1,4 +1,4 @@
-import { Activity, BedDouble, ChartColumn, FlaskConical, Stethoscope, Syringe, Wallet } from 'lucide-react'
+import { Activity, BedDouble, ChartColumn, FlaskConical, Megaphone, Stethoscope, Syringe, Wallet } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { PageHeader } from '@/components/ui/misc'
 import { Tabs } from '@/components/ui/Tabs'
@@ -6,10 +6,10 @@ import { addDays, diffDays, todayISO } from '@/domain/dates'
 import { fmtDateLong } from '@/domain/format'
 import { useLang, useTr } from '@/i18n'
 import { PRESETS, presetLabel, presetPeriod, type Preset } from './reports/period'
-import { DoctorsSection, ExecSection, InpatientSection, NursesSection, RevenueSection, ServicesSection } from './reports/Sections'
+import { DoctorsSection, ExecSection, InpatientSection, NursesSection, RevenueSection, ServicesSection, SourcesSection } from './reports/Sections'
 import type { Period } from './reports/stats'
 
-type Section = 'revenue' | 'doctors' | 'services' | 'inpatient' | 'nurses' | 'exec'
+type Section = 'revenue' | 'doctors' | 'services' | 'inpatient' | 'nurses' | 'exec' | 'sources'
 
 export default function ReportsPage() {
   const tr = useTr()
@@ -28,6 +28,7 @@ export default function ReportsPage() {
     { id: 'inpatient' as const, label: tr('Statsionar', 'Стационар'), icon: BedDouble },
     { id: 'nurses' as const, label: tr('Hamshira vazifalari', 'Задачи медсестёр'), icon: Syringe },
     { id: 'exec' as const, label: tr('Lab / diagnostika', 'Лаб. / диагностика'), icon: Activity },
+    { id: 'sources' as const, label: tr('Manbalar', 'Источники'), icon: Megaphone },
   ]
 
   const periodText =
@@ -58,7 +59,10 @@ export default function ReportsPage() {
             />
           </div>
         )}
-        <div className="ml-auto text-xs text-slate-400">{tr("Pul — to'lov sanasi bo'yicha; qabul va yo'llanmalar — yozilgan sanasi bo'yicha", 'Деньги — по дате оплаты; приёмы и направления — по дате записи')}</div>
+        <div className="ml-auto text-xs text-slate-400">{tr(
+            "Pul — to'lov sanasi bo'yicha; qabul va yo'llanmalar — yozilgan sanasi bo'yicha; manbalar — ro'yxatga olingan sanasi bo'yicha",
+            'Деньги — по дате оплаты; приёмы и направления — по дате записи; источники — по дате регистрации',
+          )}</div>
       </div>
 
       <Tabs className="mb-5" items={sections} value={section} onChange={setSection} />
@@ -69,6 +73,7 @@ export default function ReportsPage() {
       {section === 'inpatient' && <InpatientSection period={period} />}
       {section === 'nurses' && <NursesSection period={period} />}
       {section === 'exec' && <ExecSection period={period} />}
+      {section === 'sources' && <SourcesSection period={period} />}
     </div>
   )
 }
