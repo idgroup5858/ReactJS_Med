@@ -79,13 +79,13 @@ function ProtocolForm({ order, patient, templates }: { order: Order; patient: Pa
     touch()
   }
 
-  /** Bo'sh matn/tanlov maydonlarini me'yoriy qiymat bilan to'ldiradi (o'lchamlar — qo'lda). */
+  /** Me'yoriy qiymati bor barcha bo'sh maydonlarni (o'lchamlar ham) to'ldiradi; vrach faqat farq qilganini o'zgartiradi. */
   const fillNormal = (list: ProtocolTemplate[]) => {
     setValues((prev) => {
       const next = { ...prev }
       for (const t of list)
         for (const s of t.sections)
-          for (const f of s.fields) if (f.kind !== 'number' && f.normal && !next[fieldKey(t, f)]?.trim()) next[fieldKey(t, f)] = f.normal
+          for (const f of s.fields) if (f.normal && !next[fieldKey(t, f)]?.trim()) next[fieldKey(t, f)] = f.normal
       return next
     })
     touch()
@@ -303,7 +303,7 @@ function ProtocolForm({ order, patient, templates }: { order: Order; patient: Pa
 
           <Card className="bg-sky-soft/50">
             <CardBody className="space-y-1.5 py-4 text-xs text-slate-600">
-              <div>{tr("«Me'yor bilan to'ldirish» — bo'sh tavsif maydonlarini me'yoriy javob bilan to'ldiradi; o'lchamlarni qo'lda kiriting.", '«Заполнить нормой» — подставляет нормальные значения в пустые описательные поля; размеры вводятся вручную.')}</div>
+              <div>{tr("«Me'yor bilan to'ldirish» — bo'sh maydonlarni (o'lchamlar ham) me'yoriy qiymat bilan to'ldiradi; farq qilganini o'zgartiring.", '«Заполнить нормой» — подставляет нормальные значения во все пустые поля (и размеры); измените только отличающиеся.')}</div>
               <div>{tr("O'lcham me'yordan chiqsa, maydon qizil bilan belgilanadi.", 'Размер вне нормы подсвечивается красным.')}</div>
             </CardBody>
           </Card>

@@ -115,7 +115,7 @@ export function ProtocolFieldModal({
         )}
         <Field
           label={tr("«Me'yorda» qiymati", 'Значение «норма»')}
-          hint={f.kind === 'number' ? tr("namuna qiymat — «Me'yor bilan to'ldirish» sonlarni to'ldirmaydi", 'пример — «Заполнить нормой» числа не заполняет') : tr("«Me'yor bilan to'ldirish» bosilganda qo'yiladi", 'подставляется кнопкой «Заполнить нормой»')}
+          hint={tr("«Me'yor bilan to'ldirish» bosilganda qo'yiladi; bemorga xos maydonda bo'sh qoldiring", 'подставляется кнопкой «Заполнить нормой»; для индивидуальных полей оставьте пустым')}
           className={f.kind === 'select' ? 'sm:col-span-3' : 'sm:col-span-6'}
         >
           {f.kind === 'select' ? (
