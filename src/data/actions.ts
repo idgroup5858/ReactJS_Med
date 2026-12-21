@@ -263,6 +263,16 @@ export async function writeOffStock(input: StockWriteOffInput): Promise<void> {
   await post<StockMove>('/stock/write-offs', input)
 }
 
+/** Xato kiritilgan materialni o'chirish (kirim-chiqimi yoki xizmat me'yori bo'lsa — server rad etadi). */
+export async function removeStockItem(id: ID): Promise<void> {
+  await del(`/stock/items/${seg(id)}`)
+}
+
+/** Apparatni o'chirish (materiali bo'lsa — server rad etadi). */
+export async function removeEquipment(id: ID): Promise<void> {
+  await del(`/stock/equipment/${seg(id)}`)
+}
+
 /** Xato kiritilgan kirim / chiqimni bekor qilish (xizmatga sarf bekor qilinmaydi). */
 export async function removeStockMove(id: ID): Promise<void> {
   await del(`/stock/moves/${seg(id)}`)

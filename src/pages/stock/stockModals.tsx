@@ -1,9 +1,9 @@
-import { ArrowDownToLine, ArrowUpFromLine, Microscope, Package, Save } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Microscope, Package, Save, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Modal'
-import { receiveStock, saveEquipment, saveStockItem, writeOffStock } from '@/data/actions'
+import { receiveStock, removeEquipment, removeStockItem, saveEquipment, saveStockItem, writeOffStock } from '@/data/actions'
 import { uid, useDb } from '@/data/db'
 import { todayISO } from '@/domain/dates'
 import { fmtMoney } from '@/domain/format'
@@ -12,7 +12,7 @@ import { avgCost, fmtQty, sortedItems } from '@/domain/stock'
 import type { Equipment, EquipmentStatus, StockItem } from '@/domain/types'
 import { useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
-import { toast } from '@/lib/swal'
+import { confirmDialog, toast } from '@/lib/swal'
 
 const EQUIPMENT_STATUSES: EquipmentStatus[] = ['working', 'repair', 'retired']
 const UNITS = ['dona', 'ml', 'l', 'g', 'quti', 'paket', 'flakon', 'rulon', 'juft', "to'plam"]
@@ -51,6 +51,16 @@ export function ItemModal({ item, onClose }: { item?: StockItem; onClose: () => 
       onClose()
     })
   }
+  const remove = async () => {
+    if (!item) return
+    const ok = await confirmDialog(tr("Materialni o'chirasizmi?", 'Удалить материал?'), item.name, tr("O'chirish", 'Удалить'), true)
+    if (!ok) return
+    await run(async () => {
+      await removeStockItem(item.id)
+      toast(tr("Material o'chirildi", 'Материал удалён'))
+      onClose()
+    })
+  }
 
   return (
     <Modal
@@ -61,6 +71,11 @@ export function ItemModal({ item, onClose }: { item?: StockItem; onClose: () => 
       subtitle={tr("Qoldiq faqat kirim va chiqim bilan o'zgaradi", 'Остаток меняется только приходом и расходом')}
       footer={
         <>
+          {item && (
+            <Button variant="ghost" icon={Trash2} className="mr-auto text-rose-600 hover:bg-rose-50" disabled={busy} onClick={() => void remove()}>
+              {tr("O'chirish", 'Удалить')}
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClose}>
             {tr('Bekor qilish', 'Отмена')}
           </Button>
@@ -134,6 +149,16 @@ export function EquipmentModal({ equipment, onClose }: { equipment?: Equipment; 
       onClose()
     })
   }
+  const remove = async () => {
+    if (!equipment) return
+    const ok = await confirmDialog(tr("Apparatni o'chirasizmi?", 'Удалить аппарат?'), equipment.name, tr("O'chirish", 'Удалить'), true)
+    if (!ok) return
+    await run(async () => {
+      await removeEquipment(equipment.id)
+      toast(tr("Apparat o'chirildi", 'Аппарат удалён'))
+      onClose()
+    })
+  }
 
   return (
     <Modal
@@ -143,6 +168,11 @@ export function EquipmentModal({ equipment, onClose }: { equipment?: Equipment; 
       title={equipment ? tr('Apparatni tahrirlash', 'Редактирование аппарата') : tr('Yangi apparat', 'Новый аппарат')}
       footer={
         <>
+          {equipment && (
+            <Button variant="ghost" icon={Trash2} className="mr-auto text-rose-600 hover:bg-rose-50" disabled={busy} onClick={() => void remove()}>
+              {tr("O'chirish", 'Удалить')}
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClose}>
             {tr('Bekor qilish', 'Отмена')}
           </Button>

@@ -25,6 +25,8 @@ export function ItemsView({ manage }: { manage: boolean }) {
   const [q, setQ] = useState('')
   const [equipmentId, setEquipmentId] = useState('')
   const [onlyLow, setOnlyLow] = useState(false)
+  // nofaol (ishlatilmay qolgan) materiallar — faqat so'ralsa
+  const [showInactive, setShowInactive] = useState(false)
   const [dialog, setDialog] = useState<Dialog | null>(null)
 
   const all = useMemo(() => sortedItems(db), [db])
@@ -32,7 +34,8 @@ export function ItemsView({ manage }: { manage: boolean }) {
     (i) =>
       (!q.trim() || i.name.toLowerCase().includes(q.trim().toLowerCase())) &&
       (!equipmentId || (equipmentId === '-' ? !i.equipmentId : i.equipmentId === equipmentId)) &&
-      (!onlyLow || isLow(i)),
+      (!onlyLow || isLow(i)) &&
+      (showInactive || i.active),
   )
   const low = all.filter(isLow).length
   const avg = (i: StockItem) => avgCost(db.stockMoves, i.id)
@@ -89,6 +92,12 @@ export function ItemsView({ manage }: { manage: boolean }) {
             <input type="checkbox" className="size-4 accent-brand-600" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} />
             {tr('Faqat kam qolganlar', 'Только заканчивающиеся')}
           </label>
+          {all.some((i) => !i.active) && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" className="size-4 accent-brand-600" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+              {tr(`Nofaollarni ko'rsatish (${all.filter((i) => !i.active).length})`, `Показать неактивные (${all.filter((i) => !i.active).length})`)}
+            </label>
+          )}
         </div>
         {items.length === 0 ? (
           <EmptyState
