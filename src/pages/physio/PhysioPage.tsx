@@ -138,7 +138,7 @@ export default function PhysioPage() {
 
       {view === 'active' &&
         (activeList.length ? (
-          <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid items-start gap-3 md:grid-cols-2 2xl:grid-cols-3">
             {activeList.map((o) => (
               <CourseCard
                 key={o.id}
@@ -298,27 +298,30 @@ function CourseCard({
 
   return (
     <Card className={cx('flex flex-col overflow-hidden', todayCount > 0 && 'opacity-90')}>
-      <div className="flex items-start gap-3 border-b border-slate-100 bg-sky-soft/60 px-4 py-3">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-slate-100 bg-sky-soft/60 px-4 py-3">
         <div className={cx('grid size-10 shrink-0 place-items-center rounded-xl', o.category === 'massage' ? 'bg-aqua-100 text-aqua-700' : 'bg-brand-100 text-brand-600')}>
           {o.category === 'massage' ? <Hand size={19} /> : <Activity size={19} />}
         </div>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold text-brand-950">{p ? patientName(p) : '—'}</div>
+        {/* ism to'liq ko'rinadi (kesilmaydi); joy yetmasa holat belgisi pastki qatorga tushadi */}
+        <div className="min-w-0 flex-auto basis-40">
+          <div className="leading-snug font-semibold break-words text-brand-950">{p ? patientName(p) : '—'}</div>
           {p && (
             <div className="text-xs text-slate-500">
               №{p.cardNo} · {ageLabel(tr, ageYears(p.birthDate))} · {sexLabel(tr, p.sex)}
             </div>
           )}
         </div>
-        {todayCount > 0 ? (
-          <Badge tone="aqua" icon={CheckCircle2}>
-            {tr('Bugun bor', 'Сегодня был')}
-          </Badge>
-        ) : (
-          <Badge tone="amber" dot>
-            {tr('Bugun kutilmoqda', 'Ждёт сегодня')}
-          </Badge>
-        )}
+        <div className="ml-auto shrink-0">
+          {todayCount > 0 ? (
+            <Badge tone="aqua" icon={CheckCircle2}>
+              {tr('Bugun bor', 'Сегодня был')}
+            </Badge>
+          ) : (
+            <Badge tone="amber" dot>
+              {tr('Bugun kutilmoqda', 'Ждёт сегодня')}
+            </Badge>
+          )}
+        </div>
       </div>
 
       <div className="flex-1 space-y-3 px-4 py-3">

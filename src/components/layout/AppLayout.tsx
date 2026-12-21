@@ -9,11 +9,13 @@ import { Avatar } from '@/components/ui/misc'
 import type { Role } from '@/domain/types'
 import { cx } from '@/components/ui/cx'
 import { useDb } from '@/data/db'
+import { useSeenResults } from '@/data/seenResults'
 import { openShift } from '@/domain/clinic'
 import { fmtDate, fmtDateLong, fmtTime, shortName } from '@/domain/format'
 import { roleLabel } from '@/domain/labels'
 import { useLang, useLoc, useTr } from '@/i18n'
 import { warmUpPrintService } from '@/lib/printService'
+import { ResultsNotifier } from '@/pages/reception/readyResultsUi'
 import logoWide from '@/assets/logo-wide.png'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { LogoWatermarks, type Watermark } from './LogoWatermarks'
@@ -34,6 +36,8 @@ function Sidebar({ onNavigate, onProfile }: { onNavigate?: () => void; onProfile
   const loc = useLoc()
   const me = useMe()
   const db = useDb()
+  // qabulxona: natija ochilganda menyudagi "yangi natijalar" soni yangilansin
+  useSeenResults()
   const navigate = useNavigate()
   const items = navFor(me.role, db)
   const work = items.filter((i) => i.group === 'work')
@@ -178,6 +182,7 @@ function MobileTabBar({ onMenu }: { onMenu: () => void }) {
   const tr = useTr()
   const me = useMe()
   const db = useDb()
+  useSeenResults()
   const items = navFor(me.role, db).filter((i) => i.group === 'work')
   const more = items.length > 5
   const shown = more ? items.slice(0, 4) : items
@@ -312,6 +317,8 @@ export function AppLayout() {
         <Outlet />
       </main>
       {tabBar && <MobileTabBar onMenu={() => setOpen(true)} />}
+      {/* qabulxona: yangi natija tayyor bo'lsa — xabarnoma */}
+      {role === 'reception' && <ResultsNotifier />}
       {profile && <ProfileModal onClose={() => setProfile(false)} />}
     </div>
   )

@@ -26,7 +26,9 @@ import {
 import type { Tr } from '@/i18n'
 import { queueCategories } from '@/domain/categories'
 import { todayISO } from '@/domain/dates'
+import { getSeenResults } from '@/data/seenResults'
 import { followUpAlertCount } from '@/domain/followUps'
+import { unseenResultCount } from '@/domain/readyResults'
 import { nurseAlertCount } from '@/domain/nurseControl'
 import { lowStockCount } from '@/domain/stock'
 import type { Db, Role } from '@/domain/types'
@@ -54,7 +56,17 @@ export const PROCEDURE_ROLES: Role[] = ['nurse', 'doctor', 'physio', 'lab', 'dia
 /** Yon menyu. Admin (rahbar) hamma ish bo'limlarini ko'radi. */
 export const NAV: NavItem[] = [
   { to: '/dashboard', label: (tr) => tr('Boshqaruv paneli', 'Панель управления'), short: (tr) => tr('Panel', 'Панель'), icon: LayoutDashboard, roles: ['admin'], group: 'work' },
-  { to: '/reception', label: (tr) => tr('Qabulxona', 'Регистратура'), short: (tr) => tr('Qabulxona', 'Регистр.'), icon: ClipboardPlus, roles: ['reception', 'admin'], group: 'work' },
+  {
+    to: '/reception',
+    label: (tr) => tr('Qabulxona', 'Регистратура'),
+    short: (tr) => tr('Qabulxona', 'Регистр.'),
+    icon: ClipboardPlus,
+    roles: ['reception', 'admin'],
+    group: 'work',
+    // qabulxonachiga: bugun tayyor bo'lib hali ochilmagan natijalar (shu kompyuterda)
+    badge: (db, role) => (role === 'reception' ? unseenResultCount(db, todayISO(), getSeenResults()) : 0),
+    badgeTitle: (tr) => tr('Yangi tayyor natijalar', 'Новые готовые результаты'),
+  },
   { to: '/cashier', label: (tr) => tr('Kassa', 'Касса'), short: (tr) => tr('Kassa', 'Касса'), icon: Wallet, roles: ['reception', 'admin'], group: 'work' },
   { to: '/doctor', label: (tr) => tr('Mening navbatim', 'Моя очередь'), short: (tr) => tr('Navbat', 'Очередь'), icon: Stethoscope, roles: ['doctor'], group: 'work', end: true },
   { to: '/doctor/inpatients', label: (tr) => tr('Statsionar bemorlarim', 'Мои стационарные'), short: (tr) => tr('Statsionar', 'Стационар'), icon: BedDouble, roles: ['doctor'], group: 'work' },

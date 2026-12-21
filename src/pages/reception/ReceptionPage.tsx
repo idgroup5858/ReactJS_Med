@@ -38,6 +38,7 @@ import { useLoc, useTr } from '@/i18n'
 import { showError, useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
 import { FollowUpReminder } from './followUpsUi'
+import { ReadyResults } from './readyResultsUi'
 
 type Intent = NonNullable<Visit['intent']>
 
@@ -195,6 +196,9 @@ export default function ReceptionPage() {
 
       {/* qayta ko'rik: ertaga keladiganlar (bir kun oldin) va bugun hali kelmaganlar */}
       <FollowUpReminder onRegister={registerFollowUp} />
+
+      {/* bugun tayyor bo'lgan natijalar — chop etib berish uchun */}
+      <ReadyResults />
 
       {/* bemor tanlash */}
       <Card className="relative overflow-visible">

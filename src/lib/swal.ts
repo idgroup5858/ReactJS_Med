@@ -39,6 +39,11 @@ export function toast(title: string, icon: 'success' | 'error' | 'info' | 'warni
   void appSwal().fire({ toast: true, position: 'top-end', icon, title, showConfirmButton: false, timer: 2200, timerProgressBar: true })
 }
 
+/** Xabarnoma (burchakda, uzoqroq turadi, yopish tugmasi bilan): masalan, "Natija tayyor". */
+export function notify(title: string, text?: string): void {
+  void appSwal().fire({ toast: true, position: 'top-end', icon: 'info', title, text, showConfirmButton: false, showCloseButton: true, timer: 8000, timerProgressBar: true })
+}
+
 export function alertError(title: string, text?: string): void {
   void appSwal().fire({ icon: 'error', title, text })
 }

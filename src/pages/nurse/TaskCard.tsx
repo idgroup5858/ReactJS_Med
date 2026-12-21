@@ -88,7 +88,7 @@ export function TaskCard({
               </Badge>
             )}
           </div>
-          <Link to={`/stays/${task.stay.id}`} className="mt-1.5 block truncate text-[15px] font-semibold text-brand-950 hover:text-brand-600">
+          <Link to={`/stays/${task.stay.id}`} className="mt-1.5 block text-[15px] leading-snug font-semibold break-words text-brand-950 hover:text-brand-600">
             {patientName(task.patient)}
           </Link>
           <div className="mt-1 flex flex-wrap items-center gap-2">

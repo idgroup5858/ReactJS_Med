@@ -1,4 +1,4 @@
-import { Clock, Pill, Plus, X } from 'lucide-react'
+import { AlertTriangle, Clock, Pill, Plus, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useMe } from '@/app/session'
 import { Button } from '@/components/ui/Button'
@@ -37,8 +37,30 @@ function parseDays(raw: string): number | undefined {
 
 interface Errors {
   drug?: string
+  route?: string
   times?: string
   days?: string
+}
+
+/**
+ * Dori nomi, doza va izohdagi so'zlardan qabul qilish usulini taxmin qilish ('1/2 tab.' — ichish, 'в/м' — mushak
+ * orasiga…). Birinchi mos kelgani olinadi; topilmasa — `undefined`.
+ */
+const ROUTE_HINTS: [RegExp, RxRoute][] = [
+  [/капел|kapel|tomchila/i, 'drip'],
+  [/в\/м|м\/о|m\/o|мушак|mushak|внутримыш/i, 'im'],
+  [/в\/в|в\/и|v\/i|внутривен|venaga/i, 'iv'],
+  [/п\/к|т\/о|t\/o|подкож|teri ost/i, 'sc'],
+  [/ингал|ingal|небул|nebul/i, 'inhalation'],
+  [/мазь|malham|крем|krem|гель|\bgel\b|surt|наружн/i, 'topical'],
+  [/таб|tab|капс|kaps|драже|draje|порош|kukun|сироп|sirop|сусп|susp|внутрь|ichish|ichil|per ?os/i, 'oral'],
+]
+
+/** so'z boshida bo'lsin: "Стабизол" ichidagi "таб" — tabletka emas */
+const WORD_START = /(?<![a-zа-яёўқғҳ])/i.source
+
+function guessRoute(text: string): RxRoute | undefined {
+  return ROUTE_HINTS.find(([re]) => new RegExp(WORD_START + '(?:' + re.source + ')', 'i').test(text))?.[1]
 }
 
 /** Dori nomi: yozilganda ko'p ishlatiladigan dorilar taklif qilinadi (lotin, kirill yoki rus harflarida qidiriladi). */
@@ -135,14 +157,17 @@ export function PrescriptionForm({
 }) {
   const tr = useTr()
   const me = useMe()
+  // statsionarda usul oldindan tanlanmaydi (avval 'im' edi — tabletkalar ukol bo'lib ketardi): vrach tanlaydi yoki
+  // doza/izohdan taxmin qilinadi; ambulator retseptda — ichish
   const defaults = () => ({
-    route: (stayId ? 'im' : 'oral') as RxRoute,
+    route: (stayId ? '' : 'oral') as RxRoute | '',
     times: ['08:00', '20:00'],
     days: String(stayId ? 5 : 7),
   })
   const [drug, setDrug] = useState('')
   const [dose, setDose] = useState('')
-  const [route, setRoute] = useState<RxRoute>(() => defaults().route)
+  /** vrach o'zi tanlagan usul ('' — tanlanmagan) */
+  const [picked, setPicked] = useState<RxRoute | ''>('')
   const [times, setTimes] = useState<string[]>(() => defaults().times)
   const [custom, setCustom] = useState('12:00')
   const [startDate, setStartDate] = useState(todayISO())
@@ -162,7 +187,7 @@ export function PrescriptionForm({
       const d = defaults()
       setDrug('')
       setDose('')
-      setRoute(d.route)
+      setPicked('')
       setTimes(d.times)
       setCustom('12:00')
       setStartDate(todayISO())
@@ -172,17 +197,22 @@ export function PrescriptionForm({
     }
   }
 
+  const guess = guessRoute(`${drug} ${dose} ${note}`)
+  const route: RxRoute | '' = picked || guess || defaults().route
+  // vrach tanlagan usul doza/izohdagi so'zga mos kelmasa — ogohlantirish (masalan, «1/2 таблетка», usul — m/o)
+  const mismatch = !!picked && !!guess && picked !== guess
   const days = parseDays(daysText)
   const clearError = (k: keyof Errors) => setErrors((e) => (e[k] ? { ...e, [k]: undefined } : e))
 
   const submit = (again: boolean) => {
     const next: Errors = {
       drug: drug.trim() ? undefined : tr('Dori nomini kiriting', 'Введите название препарата'),
+      route: route ? undefined : tr('Qabul qilish usulini tanlang', 'Выберите способ введения'),
       times: times.length ? undefined : tr('Kamida bitta vaqt tanlang', 'Выберите хотя бы одно время'),
       days: days ? undefined : tr(`1 dan ${MAX_DAYS} gacha kun`, `От 1 до ${MAX_DAYS} дней`),
     }
     setErrors(next)
-    if (next.drug || next.times || !days) return
+    if (next.drug || next.route || next.times || !days || !route) return
     // xato bo'lsa — oyna ochiq, kiritilganlar saqlanadi
     void run(async () => {
       setMore(again)
@@ -200,10 +230,11 @@ export function PrescriptionForm({
         note: note.trim() || undefined,
       })
       toast(tr("Tayinlov qo'shildi", 'Назначение добавлено'))
-      // keyingi dori: nomi, dozasi, izohi tozalanadi; usul, vaqtlar, kunlar qoladi (bir xil jadvalda tez yozish uchun)
+      // keyingi dori: nomi, dozasi, izohi va usuli tozalanadi (usul har doriga alohida tanlanadi); vaqtlar, kunlar qoladi
       setDrug('')
       setDose('')
       setNote('')
+      setPicked('')
       if (!again) onClose()
     })
   }
@@ -258,8 +289,22 @@ export function PrescriptionForm({
         <Field label={tr('Doza', 'Доза')}>
           <input className="input" value={dose} onChange={(e) => setDose(e.target.value)} placeholder="1 g, 500 mg, 2 ml, 1 tab." />
         </Field>
-        <Field label={tr('Qabul qilish usuli', 'Способ введения')}>
-          <select className="input" value={route} onChange={(e) => setRoute(e.target.value as RxRoute)}>
+        <Field
+          label={tr('Qabul qilish usuli', 'Способ введения')}
+          required
+          error={errors.route}
+          hint={!picked && guess ? tr('Doza / izohga qarab tanlandi', 'Выбран по дозе / примечанию') : undefined}
+        >
+          <select
+            className="input"
+            value={route}
+            aria-invalid={!!errors.route}
+            onChange={(e) => {
+              setPicked(e.target.value as RxRoute | '')
+              if (e.target.value) clearError('route')
+            }}
+          >
+            {!route && <option value="">{tr('— tanlang —', '— выберите —')}</option>}
             {RX_ROUTES.map((r) => (
               <option key={r} value={r}>
                 {routeLabel(tr, r)}
@@ -267,6 +312,17 @@ export function PrescriptionForm({
             ))}
           </select>
         </Field>
+        {mismatch && guess && (
+          <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[13px] text-amber-800 ring-1 ring-amber-200 sm:col-span-2">
+            <AlertTriangle size={16} className="mt-px shrink-0 text-amber-600" />
+            <span>
+              {tr(
+                `Doza yoki izohga ko'ra usul «${routeLabel(tr, guess)}» bo'lishi kerak, tanlangani — «${routeLabel(tr, route as RxRoute)}». Tekshiring.`,
+                `По дозе или примечанию способ — «${routeLabel(tr, guess)}», а выбран «${routeLabel(tr, route as RxRoute)}». Проверьте.`,
+              )}
+            </span>
+          </div>
+        )}
 
         <div className="sm:col-span-2">
           <span className="label">{tr('Kunlik vaqtlar', 'Время приёма')}</span>

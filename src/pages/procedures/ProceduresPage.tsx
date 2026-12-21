@@ -155,7 +155,7 @@ export default function ProceduresPage() {
 
       {view === 'queue' &&
         (activeList.length ? (
-          <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid items-start gap-3 md:grid-cols-2 2xl:grid-cols-3">
             {activeList.map((o) => (
               <OrderCard
                 key={o.id}
@@ -182,7 +182,7 @@ export default function ProceduresPage() {
 
       {view === 'unpaid' &&
         (unpaidList.length ? (
-          <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid items-start gap-3 md:grid-cols-2 2xl:grid-cols-3">
             {unpaidList.map((o) => (
               <OrderCard key={o.id} db={db} order={o} todayCount={0} showCategory={cats.length > 1} />
             ))}
@@ -287,16 +287,19 @@ function OrderCard({
 
   return (
     <Card className={cx('flex flex-col overflow-hidden', o.status === 'in_progress' && 'ring-1 ring-brand-200')}>
-      <div className="flex items-start gap-3 border-b border-slate-100 bg-sky-soft/60 px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold text-brand-950">{p ? patientName(p) : '—'}</div>
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-slate-100 bg-sky-soft/60 px-4 py-3">
+        {/* ism to'liq ko'rinadi (kesilmaydi); joy yetmasa holat belgisi pastki qatorga tushadi */}
+        <div className="min-w-0 flex-auto basis-40">
+          <div className="leading-snug font-semibold break-words text-brand-950">{p ? patientName(p) : '—'}</div>
           {p && (
             <div className="text-xs text-slate-500">
               №{p.cardNo} · {ageLabel(tr, ageYears(p.birthDate))} · {sexLabel(tr, p.sex)}
             </div>
           )}
         </div>
-        <OrderStatusBadge status={o.status} />
+        <div className="ml-auto shrink-0">
+          <OrderStatusBadge status={o.status} />
+        </div>
       </div>
 
       <div className="flex-1 space-y-3 px-4 py-3">
