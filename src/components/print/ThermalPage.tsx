@@ -11,7 +11,9 @@ const PAPER_MM = 80
 const PX_PER_MM = 96 / 25.4
 
 /**
- * 80 mm termal chek printer uchun sahifa. Qog'oz kengligi 80 mm, bosiladigan qism ~72 mm (yon chekka 4 mm).
+ * 80 mm termal chek printer uchun sahifa. Qog'oz kengligi 80 mm, lekin printer faqat ~72 mm ga bosadi: chek mazmuni
+ * 72 mm (yon chekka 1 mm), chapga yopishgan (NYFF'dagidek). Avval 80 mm (yon chekka 4 mm) edi — "Vita Med Printer"
+ * orqali oynasiz chop etilganda o'ng tomoni (72 mm dan keyingisi) kesilib qolardi.
  * `@page` balandligi chek uzunligiga qarab o'lchanadi — bitta sahifa, ortiqcha bo'sh qog'oz chiqmaydi.
  * `?auto=1` — rasm/shriftlar yuklangach o'zi chop etadi. Kassa buni ko'rinmas iframe'da ochadi (`printInFrame`).
  * Qabulxonada "Vita Med Printer" ishlasa — chek printeriga dialogsiz (`lib/printService.ts`).
@@ -74,7 +76,7 @@ export function ThermalPage({ children, ready = true }: { children: ReactNode; r
 
   return (
     <div className="min-h-screen bg-slate-200/70 pb-10 print:min-h-0 print:bg-white print:p-0">
-      <div className="no-print sticky top-0 z-10 flex items-center gap-2 border-b border-slate-200 bg-white/90 px-4 py-2.5 backdrop-blur">
+      <div className="no-print sticky top-0 z-10 flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
         <Button size="sm" variant="ghost" icon={ArrowLeft} onClick={() => (window.history.length > 1 ? navigate(-1) : window.close())}>
           {tr('Orqaga', 'Назад')}
         </Button>
@@ -89,7 +91,7 @@ export function ThermalPage({ children, ready = true }: { children: ReactNode; r
       </div>
       <div
         ref={sheet}
-        className={cx('mx-auto mt-6 w-[80mm] bg-white px-[4mm] pt-[3mm] pb-[5mm] text-[12px] leading-snug font-medium text-black shadow-pop', 'print:m-0 print:shadow-none')}
+        className={cx('mx-auto mt-6 w-[72mm] bg-white px-[1mm] pt-[3mm] pb-[5mm] text-[12px] leading-snug font-medium text-black shadow-pop', 'print:m-0 print:shadow-none')}
       >
         {children}
       </div>

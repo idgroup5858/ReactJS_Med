@@ -76,7 +76,7 @@ export default function LabCatalogPage() {
               {grouped.length ? (
                 grouped.map((g) => (
                   <div key={g.group}>
-                    <div className="sticky top-0 z-[1] bg-slate-50/95 px-4 py-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase backdrop-blur">{ln.group(g.group)}</div>
+                    <div className="sticky top-0 z-[1] bg-slate-50 px-4 py-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase">{ln.group(g.group)}</div>
                     <ul>
                       {g.tests.map((t) => {
                         const active = !draft && t.id === sel

@@ -422,7 +422,7 @@ function VisitEditor({ visit }: { visit: Visit }) {
 
           {/* harakatlar */}
           {isOwner && (
-            <div className="sticky bottom-2 z-10 flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white/90 p-2 shadow-pop backdrop-blur sm:bottom-3 sm:flex-wrap sm:p-3">
+            <div className="sticky bottom-2 z-10 flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white p-2 shadow-pop sm:bottom-3 sm:flex-wrap sm:p-3">
               {canEdit && (
                 <Button variant="secondary" icon={Save} onClick={() => void runSave(() => save())} loading={saving} disabled={!dirty || finishing}>
                   {tr('Saqlash', 'Сохранить')}

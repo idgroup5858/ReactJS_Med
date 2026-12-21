@@ -310,7 +310,7 @@ function ProtocolForm({ order, patient, templates }: { order: Order; patient: Pa
         </div>
       </div>
 
-      <div className="sticky bottom-3 z-20 rounded-2xl border border-slate-200/80 bg-white/90 shadow-pop backdrop-blur">
+      <div className="sticky bottom-3 z-20 rounded-2xl border border-slate-200/80 bg-white shadow-pop">
         <div className="flex flex-wrap items-center gap-3 px-5 py-3">
           <div className="flex-1 text-sm text-slate-500">
             {dirty ? tr('Saqlanmagan o‘zgarishlar bor', 'Есть несохранённые изменения') : order.status === 'done' ? tr('Protokol tayyor', 'Протокол готов') : tr("Protokolni to'ldiring", 'Заполните протокол')}

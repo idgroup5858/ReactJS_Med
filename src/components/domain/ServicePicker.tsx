@@ -96,7 +96,7 @@ export function ServicePicker({
             const showGroup = s.group && (!prevGroup || loc(prevGroup) !== loc(s.group))
             return (
               <div key={s.id}>
-                {showGroup && <div className="sticky top-0 z-[1] bg-slate-50/95 px-3 py-1 text-[11px] font-bold tracking-wide text-slate-500 uppercase backdrop-blur">{loc(s.group)}</div>}
+                {showGroup && <div className="sticky top-0 z-[1] bg-slate-50 px-3 py-1 text-[11px] font-bold tracking-wide text-slate-500 uppercase">{loc(s.group)}</div>}
                 <button
                   type="button"
                   onClick={() => toggle(s)}

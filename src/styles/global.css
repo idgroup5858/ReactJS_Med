@@ -145,7 +145,7 @@
     @apply w-full border-separate border-spacing-0 text-sm;
   }
   .table th {
-    @apply sticky top-0 z-[1] border-b border-slate-200 bg-slate-50/95 px-3 py-2.5 text-left text-xs font-semibold tracking-wide whitespace-nowrap text-slate-500 backdrop-blur;
+    @apply sticky top-0 z-[1] border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-left text-xs font-semibold tracking-wide whitespace-nowrap text-slate-500;
   }
   .table td {
     @apply border-b border-slate-100 px-3 py-2.5 align-middle;
@@ -241,23 +241,29 @@
   }
 }
 
+/*
+ * "Jonli" nuqta: faqat shaffoflik o'zgaradi (videokarta qatlamida, sahifa qayta chizilmaydi). Avval box-shadow
+ * animatsiyasi edi — har kadrda qayta chizilardi va kuchsiz kompyuterlarda yozishni sekinlashtirardi.
+ */
 @keyframes pulse-ring {
-  0% {
-    box-shadow: 0 0 0 0 rgb(0 175 191 / 0.45);
-  }
-  100% {
-    box-shadow: 0 0 0 10px rgb(0 175 191 / 0);
+  50% {
+    opacity: 0.35;
   }
 }
-.pulse-ring {
-  animation: pulse-ring 1.6s ease-out infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .pulse-ring {
+    animation: pulse-ring 1.6s ease-in-out infinite;
+  }
 }
 
-/* ── fon: havorang yumaloq gradientlar ───────────────────────── */
+/*
+ * ── fon: havorang yumaloq gradientlar ─────────────────────────
+ * Harakatsiz va filtrsiz (radial gradientning o'zi yumshoq). Avval filter: blur + cheksiz harakat edi — Windows 10
+ * dagi kuchsiz kompyuterlarda modal oynalarda yozish qotardi.
+ */
 .orb {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(12px);
 }
 .orb-aqua {
   background: radial-gradient(circle at 35% 35%, rgb(0 175 191 / 0.5), rgb(0 175 191 / 0.2) 45%, rgb(0 175 191 / 0) 70%);
@@ -267,16 +273,6 @@
 }
 .orb-ice {
   background: radial-gradient(circle at 35% 35%, rgb(116 189 229 / 0.7), rgb(116 189 229 / 0.25) 45%, rgb(116 189 229 / 0) 70%);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .orb-float {
-    animation: orb-float 18s ease-in-out infinite alternate;
-  }
-}
-@keyframes orb-float {
-  to {
-    transform: translate3d(-2.5rem, 1.75rem, 0) scale(1.06);
-  }
 }
 
 /* ── logo: oq fonsiz, ingichka oq kontur (ko'k fon ustida) ────── */

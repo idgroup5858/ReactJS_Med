@@ -94,8 +94,8 @@ export default function LoginPage() {
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
       {/* chap: brend */}
       <div className="relative hidden overflow-hidden bg-brand-gradient text-white lg:flex lg:flex-col lg:p-12">
-        <div className="pointer-events-none absolute -top-32 -right-32 size-[28rem] rounded-full bg-aqua-300/30 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-40 -left-24 size-[26rem] rounded-full bg-brand-300/25 blur-3xl" />
+        <div className="pointer-events-none absolute -top-32 -right-32 size-[28rem] rounded-full bg-[image:radial-gradient(circle,rgb(116_215_222/0.4)_0%,transparent_70%)]" />
+        <div className="pointer-events-none absolute -bottom-40 -left-24 size-[26rem] rounded-full bg-[image:radial-gradient(circle,rgb(116_189_229/0.35)_0%,transparent_70%)]" />
         <LogoWatermarks tone="white" marks={PANEL_MARKS} />
         <div className="relative flex flex-1 flex-col items-center justify-center text-center">
           <img src={logoWide} alt="Vita Med" className="logo-stroke h-28 w-auto" />
@@ -113,7 +113,7 @@ export default function LoginPage() {
               { icon: HeartPulse, t: tr('Hamshira vazifalari real vaqtda', 'Задачи медсестёр в реальном времени') },
               { icon: FlaskConical, t: tr('Tahlil va UZI blankalari', 'Бланки анализов и УЗИ') },
             ].map((f) => (
-              <div key={f.t} className="flex items-center gap-3 rounded-2xl bg-white/12 p-3 ring-1 ring-white/20 backdrop-blur-sm">
+              <div key={f.t} className="flex items-center gap-3 rounded-2xl bg-white/12 p-3 ring-1 ring-white/20">
                 <f.icon size={20} className="shrink-0" />
                 <span className="text-[13px] font-medium">{f.t}</span>
               </div>

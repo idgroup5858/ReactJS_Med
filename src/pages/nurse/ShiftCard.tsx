@@ -60,7 +60,7 @@ export function ShiftCard({
   if (!shift) {
     return (
       <div className="relative mb-5 overflow-hidden rounded-xl bg-hero p-6 text-white shadow-pop">
-        <div className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-aqua-300/30 blur-3xl" />
+        <div className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-[image:radial-gradient(circle,rgb(116_215_222/0.4)_0%,transparent_70%)]" />
         <div className="relative flex flex-col gap-5 md:flex-row md:items-center">
           <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/15 ring-1 ring-white/25">
             <Timer size={28} />
@@ -111,7 +111,7 @@ export function ShiftCard({
   return (
     <>
       <div className="relative mb-5 overflow-hidden rounded-xl bg-hero p-5 text-white shadow-pop sm:p-6">
-        <div className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-aqua-300/30 blur-3xl" />
+        <div className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-[image:radial-gradient(circle,rgb(116_215_222/0.4)_0%,transparent_70%)]" />
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center">
           <div className="flex min-w-0 flex-1 items-center gap-4">
             <div className="relative grid size-14 shrink-0 place-items-center rounded-2xl bg-white/15 ring-1 ring-white/25">

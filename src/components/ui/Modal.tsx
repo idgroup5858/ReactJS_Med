@@ -61,7 +61,7 @@ export function Modal({
   // telefonda — pastdan chiquvchi panel (bottom sheet), katta ekranda — markazda
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-start sm:overflow-y-auto sm:p-8">
-      <div className="fixed inset-0 bg-brand-950/40 backdrop-blur-[2px]" onClick={closeOnBackdrop ? onClose : undefined} />
+      <div className="fixed inset-0 bg-brand-950/45" onClick={closeOnBackdrop ? onClose : undefined} />
       <div
         className={cx('relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-pop sm:my-auto sm:block sm:max-h-none sm:rounded-2xl', SIZES[size])}
         role="dialog"

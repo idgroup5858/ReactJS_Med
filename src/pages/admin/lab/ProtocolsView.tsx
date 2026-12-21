@@ -61,7 +61,7 @@ export function ProtocolsView() {
           {groups.length ? (
             groups.map((g) => (
               <div key={g.kind}>
-                <div className="sticky top-0 z-[1] bg-slate-50/95 px-4 py-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase backdrop-blur">{g.label}</div>
+                <div className="sticky top-0 z-[1] bg-slate-50 px-4 py-1.5 text-[11px] font-bold tracking-wide text-slate-500 uppercase">{g.label}</div>
                 <ul className="divide-y divide-slate-100">
                   {g.items.map((p) => {
                     const active = !draft && p.id === sel

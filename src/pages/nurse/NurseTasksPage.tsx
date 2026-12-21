@@ -179,8 +179,8 @@ export default function NurseTasksPage() {
               <section key={time}>
                 <div
                   className={cx(
-                    'sticky top-[3.625rem] z-[5] -mx-1 mb-2 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 backdrop-blur',
-                    isNow ? 'bg-brand-100/95 text-brand-800 ring-2 ring-brand-300' : 'bg-white/85 text-brand-950 ring-1 ring-slate-200/70',
+                    'sticky top-[3.625rem] z-[5] -mx-1 mb-2 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2',
+                    isNow ? 'bg-brand-100 text-brand-800 ring-2 ring-brand-300' : 'bg-white text-brand-950 ring-1 ring-slate-200/70',
                   )}
                 >
                   <Clock size={17} className={isNow ? 'text-brand-600' : 'text-brand-500'} />

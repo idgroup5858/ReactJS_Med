@@ -76,8 +76,8 @@ function Sidebar({ onNavigate, onProfile }: { onNavigate?: () => void; onProfile
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-sidebar text-white">
       {/* dekorativ yumaloq yorug'lik */}
-      <div className="pointer-events-none absolute top-[38%] -right-16 size-44 rounded-full bg-aqua-300/20 blur-2xl" />
-      <div className="pointer-events-none absolute -bottom-10 left-6 size-40 rounded-full bg-white/10 blur-2xl" />
+      <div className="pointer-events-none absolute top-[38%] -right-16 size-44 rounded-full bg-[image:radial-gradient(circle,rgb(116_215_222/0.3)_0%,transparent_70%)]" />
+      <div className="pointer-events-none absolute -bottom-10 left-6 size-40 rounded-full bg-[image:radial-gradient(circle,rgb(255_255_255/0.14)_0%,transparent_70%)]" />
       <LogoWatermarks tone="white" marks={SIDEBAR_MARKS} />
 
       <div className="relative px-4 pt-5 pb-3">
@@ -191,7 +191,7 @@ function MobileTabBar({ onMenu }: { onMenu: () => void }) {
   return (
     <nav
       aria-label={tr('Asosiy menyu', 'Основное меню')}
-      className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(3_86_146/0.35)] backdrop-blur-md lg:hidden"
+      className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgb(3_86_146/0.35)] lg:hidden"
     >
       <div className="mx-auto flex max-w-xl">
         {shown.map((it) => {
@@ -225,15 +225,15 @@ function MobileTabBar({ onMenu }: { onMenu: () => void }) {
   )
 }
 
-/** Fon: havorang yumaloq gradientlar (kontent orqasida, qotib turadi). */
+/** Fon: havorang yumaloq gradientlar (kontent orqasida, qotib turadi). Harakatsiz va filtrsiz — kuchsiz kompyuterda ham qotmasin. */
 function BackgroundOrbs() {
   return (
     <div aria-hidden className="no-print pointer-events-none fixed inset-0 -z-10 overflow-hidden lg:left-64">
-      <div className="orb orb-aqua orb-float -top-48 -right-40 size-[36rem]" />
+      <div className="orb orb-aqua -top-48 -right-40 size-[36rem]" />
       <div className="orb orb-ice top-[12%] left-[18%] size-56" />
-      <div className="orb orb-sky orb-float top-[38%] left-[46%] size-[22rem]" style={{ animationDelay: '-6s' }} />
+      <div className="orb orb-sky top-[38%] left-[46%] size-[22rem]" />
       <div className="orb orb-ice -bottom-40 right-[8%] size-[30rem]" />
-      <div className="orb orb-aqua orb-float -bottom-24 -left-28 size-[26rem]" style={{ animationDelay: '-11s' }} />
+      <div className="orb orb-aqua -bottom-24 -left-28 size-[26rem]" />
       <div className="orb orb-sky top-[64%] right-[34%] size-40" />
       <LogoWatermarks marks={PAGE_MARKS} />
     </div>
@@ -292,7 +292,7 @@ export function AppLayout() {
         </div>
       )}
 
-      <header className="no-print sticky top-0 z-20 border-b border-slate-200/70 bg-white/75 backdrop-blur-md">
+      <header className="no-print sticky top-0 z-20 border-b border-slate-200/70 bg-white/95">
         <div className="flex h-14 items-center gap-2 px-3 sm:gap-3 sm:px-6">
           <button type="button" onClick={() => setOpen(true)} className="grid size-9 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden">
             <Menu size={20} />

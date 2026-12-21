@@ -35,7 +35,7 @@ export function PrintPage({
   const navigate = useNavigate()
   return (
     <div className="min-h-screen bg-slate-200/70 pb-10 print:bg-white print:pb-0">
-      <div className="no-print sticky top-0 z-10 flex items-center gap-2 border-b border-slate-200 bg-white/90 px-4 py-2.5 backdrop-blur">
+      <div className="no-print sticky top-0 z-10 flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
         <Button size="sm" variant="ghost" icon={ArrowLeft} onClick={() => (window.history.length > 1 ? navigate(-1) : window.close())}>
           {tr('Orqaga', 'Назад')}
         </Button>
