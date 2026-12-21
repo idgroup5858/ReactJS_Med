@@ -24,7 +24,7 @@ import { MonthPicker } from './MonthPicker'
 const BASIS_ICON: Record<ShareBasis, LucideIcon> = { consult: Stethoscope, referral: Send, stay: BedDouble, performed: Activity }
 const BASIS_ACCENT = { consult: 'brand', referral: 'aqua', stay: 'navy', performed: 'brand' } as const
 
-/** Vrach / diagnostika: o'z ulushi (oylik) — joriy oy jonli, oldingi oylar yozuvdan. */
+/** Vrach / diagnostika / laborant: o'z ulushi (oylik) — joriy oy jonli, oldingi oylar yozuvdan. */
 export default function MyEarningsPage() {
   const tr = useTr()
   const lang = useLang()
@@ -49,7 +49,7 @@ export default function MyEarningsPage() {
       record,
       items,
       parts,
-      percent: row?.percent ?? sharePercent(db, me),
+      percent: row?.percent ?? sharePercent(db, me, month),
       referralPercents: row?.referralPercents ?? referralPercents(db, me),
       base: row?.base ?? parts.reduce((s, p) => s + p.base, 0),
       amount: row?.amount ?? parts.reduce((s, p) => s + p.amount, 0),

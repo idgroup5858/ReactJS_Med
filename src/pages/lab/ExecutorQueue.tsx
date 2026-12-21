@@ -190,14 +190,15 @@ export function ExecutorQueue({
           />
         </Card>
       ) : (
-        // items-start: har bir karta o'z mazmunicha — qo'shni karta uzun bo'lsa ham cho'zilmaydi
-        <div className="grid items-start gap-3 xl:grid-cols-2">
+        // ustunlar (NYFF kabi): har bir karta o'z ustunidagi oldingisining tagidan boshlanadi — qo'shni karta uzun bo'lsa
+        // ham cho'zilmaydi va tagida bo'sh joy qolmaydi; tartib — chap ustun yuqoridan pastga, keyin o'ng ustun
+        <div className="gap-3 xl:columns-2">
           {groups.map((g) => {
             const p = g.patient
             const place = stayPlace(db, g.orders[0], tr)
             const ready = g.orders.filter((o) => o.status === 'done')
             return (
-              <Card key={g.key} className="overflow-hidden">
+              <Card key={g.key} className="mb-3 break-inside-avoid overflow-hidden">
                 <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 bg-sky-soft/60 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold text-brand-950">{p ? patientName(p) : '—'}</div>

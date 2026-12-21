@@ -106,7 +106,7 @@ export const NAV: NavItem[] = [
     group: 'work',
     when: (db, role) => queueCategories(db, role).length > 0,
   },
-  { to: '/my-earnings', label: (tr) => tr('Mening ulushim', 'Моя доля'), short: (tr) => tr('Ulushim', 'Моя доля'), icon: HandCoins, roles: ['doctor', 'diagnostics'], group: 'work' },
+  { to: '/my-earnings', label: (tr) => tr('Mening ulushim', 'Моя доля'), short: (tr) => tr('Ulushim', 'Моя доля'), icon: HandCoins, roles: ['doctor', 'diagnostics', 'lab'], group: 'work' },
   {
     to: '/stock',
     label: (tr) => tr('Sklad', 'Склад'),

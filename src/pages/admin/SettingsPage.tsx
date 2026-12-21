@@ -403,8 +403,8 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
               <HandCoins size={16} className="mt-0.5 shrink-0 text-brand-600" />
               <div>
                 {tr(
-                  `Vrachga yoziladi: o'z qabuli, statsionar bemori va bajargan tekshiruvidan — ${form.defaultSharePercent}%, boshqa xizmatga yo'llaganidan — shu xizmat toifasining foizi. Oylik — shu ulushlar yig'indisi.`,
-                  `Врачу начисляется: со своего приёма, стационарного пациента и выполненного исследования — ${form.defaultSharePercent}%, с направления на другие услуги — процент категории этой услуги. Зарплата — сумма этих долей.`,
+                  `Vrachga yoziladi: o'z qabuli, statsionar bemori va bajargan tekshiruvidan — ${form.defaultSharePercent}%, boshqa xizmatga yo'llaganidan — shu xizmat toifasining foizi. UZI/EKG vrachi va laborantga — bajargan tekshiruvidan ${form.defaultSharePercent}%. Oylik — shu ulushlar yig'indisi.`,
+                  `Врачу начисляется: со своего приёма, стационарного пациента и выполненного исследования — ${form.defaultSharePercent}%, с направления на другие услуги — процент категории этой услуги. Врачу УЗИ/ЭКГ и лаборанту — ${form.defaultSharePercent}% с выполненного исследования. Зарплата — сумма этих долей.`,
                 )}{' '}
                 <Link to="/admin/payroll" className="font-semibold text-brand-600 hover:text-brand-800">
                   {tr('Ulush va oylik', 'Доля и зарплата')} →

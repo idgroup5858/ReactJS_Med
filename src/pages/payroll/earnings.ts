@@ -12,9 +12,9 @@ export function shiftMonth(month: string, delta: number): string {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
 }
 
-/** Ulush oladigan asoslar — rol bo'yicha (nol bo'lsa ham ko'rsatiladi). */
+/** Ulush oladigan asoslar — rol bo'yicha (nol bo'lsa ham ko'rsatiladi). UZI/EKG vrachi va laborant — bajargan tekshiruvlari. */
 export function basesForRole(role: string): ShareBasis[] {
-  return role === 'diagnostics' ? ['performed'] : ['consult', 'referral', 'stay']
+  return role === 'diagnostics' || role === 'lab' ? ['performed'] : ['consult', 'referral', 'stay']
 }
 
 /** Ulushlar ro'yxatini CSV ga. */

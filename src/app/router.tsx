@@ -22,7 +22,7 @@ import { homePath, useMe } from './session'
  *   /diagnostics, /diagnostics/:id   UZI / EKG
  *   /physio                     fizioterapiya va massaj
  *   /procedures                 xizmatlar navbati — admin qo'shgan toifalar (masalan, hamshira xizmatlari)
- *   /my-earnings                vrachning o'z ulushi (doctor, diagnostics)
+ *   /my-earnings                o'z ulushi (doctor, diagnostics, lab)
  *   /admin/*                    preyskurant, xodimlar, palatalar, tahlillar, hisobotlar, vrachlar ulushi/oylik, sozlamalar
  *   /print/*                    chop etiladigan hujjatlar (A4)
  *   /r/:id                      natijani QR orqali tekshirish (ochiq sahifa)
@@ -133,7 +133,7 @@ export const router = createBrowserRouter([
           ),
           guarded(['physio', 'admin'], [{ path: 'physio', ...page(() => import('@/pages/physio/PhysioPage')) }]),
           guarded(PROCEDURE_ROLES, [{ path: 'procedures', ...page(() => import('@/pages/procedures/ProceduresPage')) }]),
-          guarded(['doctor', 'diagnostics'], [{ path: 'my-earnings', ...page(() => import('@/pages/payroll/MyEarningsPage')) }]),
+          guarded(['doctor', 'diagnostics', 'lab'], [{ path: 'my-earnings', ...page(() => import('@/pages/payroll/MyEarningsPage')) }]),
           guarded(
             ['admin'],
             [
