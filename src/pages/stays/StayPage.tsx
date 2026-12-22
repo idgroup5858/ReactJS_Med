@@ -33,7 +33,7 @@ import { RadioGroup } from '@/components/ui/RadioGroup'
 import { Tabs } from '@/components/ui/Tabs'
 import { EmptyState, InfoRow, Progress, StatTile } from '@/components/ui/misc'
 import { cx } from '@/components/ui/cx'
-import { addDiary, discharge } from '@/data/actions'
+import { addDiary, addStayExam, discharge } from '@/data/actions'
 import { useDb } from '@/data/db'
 import { stayBill, stayDays, stayLocation, taskStats, tasksForDate } from '@/domain/clinic'
 import { todayISO } from '@/domain/dates'
@@ -47,7 +47,7 @@ import { OrderModal, OrdersList } from '@/pages/doctor/orders'
 import { locationText, routeIcon } from '@/pages/nurse/taskUi'
 import { RxSheet } from './RxSheet'
 
-type Tab = 'sheet' | 'today' | 'diary' | 'orders' | 'bill'
+type Tab = 'sheet' | 'today' | 'exams' | 'diary' | 'orders' | 'bill'
 
 export default function StayPage() {
   const { id } = useParams()
@@ -206,6 +206,7 @@ function StayView({ stay }: { stay: Stay }) {
             items={[
               { id: 'sheet', label: tr('Tayinlovlar varaqasi', 'Лист назначений'), icon: ClipboardList },
               { id: 'today', label: tr('Bugungi vazifalar', 'Задачи на сегодня'), icon: ListChecks, count: ts.pending },
+              { id: 'exams', label: tr("Shifokorlar ko'rigi", 'Осмотр врачей'), icon: Stethoscope, count: stay.exams?.length ?? 0 },
               { id: 'diary', label: tr('Kundalik', 'Дневник'), icon: NotebookPen, count: stay.diary.length },
               { id: 'orders', label: tr('Tekshiruvlar', 'Обследования'), icon: FlaskConical, count: orders.length },
               { id: 'bill', label: tr('Hisob', 'Счёт'), icon: Receipt },
@@ -215,7 +216,8 @@ function StayView({ stay }: { stay: Stay }) {
         <CardBody>
           {tab === 'sheet' && <RxSheet stay={stay} canEdit={canEdit} />}
           {tab === 'today' && <TodayTasks stay={stay} />}
-          {tab === 'diary' && <Diary stay={stay} canEdit={canEdit} />}
+          {tab === 'exams' && <Notes key="exams" kind="exams" stay={stay} canEdit={canEdit} />}
+          {tab === 'diary' && <Notes key="diary" kind="diary" stay={stay} canEdit={canEdit} />}
           {tab === 'orders' && (
             <div className="space-y-3">
               {canOrder && (
@@ -282,24 +284,26 @@ function TodayTasks({ stay }: { stay: Stay }) {
   )
 }
 
-function Diary({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
+/** Sanali vrach yozuvlari: kundalik yoki bo'lim shifokorlarining ko'rigi (tekshirish va davolash rejasi). */
+function Notes({ kind, stay, canEdit }: { kind: 'diary' | 'exams'; stay: Stay; canEdit: boolean }) {
   const tr = useTr()
   const me = useMe()
   const db = useDb()
   const [text, setText] = useState('')
   const [busy, run] = useBusy()
-  const entries = [...stay.diary].sort((a, b) => b.at.localeCompare(a.at))
+  const exams = kind === 'exams'
+  const entries = [...(stay[kind] ?? [])].sort((a, b) => b.at.localeCompare(a.at))
   const add = () => {
     const value = text.trim()
     if (!value) return
     void run(async () => {
-      await addDiary(stay.id, me.id, value)
+      await (exams ? addStayExam(stay.id, value) : addDiary(stay.id, me.id, value))
       // yuborilayotganda matn o'zgartirilgan bo'lsa — yangisi o'chirilmaydi
       setText((cur) => (cur.trim() === value ? '' : cur))
-      toast(tr("Kundalikka yozildi", 'Запись добавлена'))
+      toast(exams ? tr("Ko'rik yozildi", 'Осмотр записан') : tr("Kundalikka yozildi", 'Запись добавлена'))
     })
   }
-  const template = tr(
+  const template = exams ? tr("Shikoyatlari: \nKo'rik: \nTekshirish rejasi: \nDavolash rejasi: ", 'Жалобы: \nОсмотр: \nПлан обследования: \nПлан лечения: ') : tr(
     "Ahvoli: o'rtacha og'irlikda, dinamikasi ijobiy. Shikoyatlari: kamaygan. AQB __/__ mm sim.ust., puls __ /daq, t __ °C. Davolash davom ettirilmoqda.",
     'Состояние средней тяжести, динамика положительная. Жалобы: уменьшились. АД __/__ мм рт.ст., пульс __ уд/мин, t __ °C. Лечение продолжается.',
   )
@@ -307,7 +311,7 @@ function Diary({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
     <div className="space-y-4">
       {canEdit && (
         <div className="rounded-xl bg-sky-soft/60 p-3">
-          <textarea className="input min-h-[90px] resize-y py-2" value={text} onChange={(e) => setText(e.target.value)} placeholder={tr('Bugungi ko‘rik: ahvoli, shikoyatlari, ko‘rsatkichlar...', 'Осмотр сегодня: состояние, жалобы, показатели...')} />
+          <textarea className="input min-h-[90px] resize-y py-2" value={text} onChange={(e) => setText(e.target.value)} placeholder={exams ? tr('Ko‘rik, tekshirish va davolash rejasi...', 'Осмотр, план обследования и лечения...') : tr('Bugungi ko‘rik: ahvoli, shikoyatlari, ko‘rsatkichlar...', 'Осмотр сегодня: состояние, жалобы, показатели...')} />
           <div className="mt-2 flex items-center gap-2">
             <Button size="sm" variant="ghost" icon={BookOpen} onClick={() => setText(template)}>
               {tr('Shablon', 'Шаблон')}
@@ -320,7 +324,7 @@ function Diary({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
         </div>
       )}
       {!entries.length ? (
-        <div className="py-8 text-center text-sm text-slate-400">{tr("Kundalik yozuvlari yo'q", 'Записей в дневнике нет')}</div>
+        <div className="py-8 text-center text-sm text-slate-400">{exams ? tr("Ko'rik yozuvlari yo'q", 'Записей осмотра нет') : tr("Kundalik yozuvlari yo'q", 'Записей в дневнике нет')}</div>
       ) : (
         <ol className="relative space-y-4 border-l-2 border-brand-100 pl-5">
           {entries.map((e) => (

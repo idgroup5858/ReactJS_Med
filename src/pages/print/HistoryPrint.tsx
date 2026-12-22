@@ -100,6 +100,17 @@ export default function HistoryPrint() {
           {s.finalDiagnosis?.length ? <DxRows label={tr('Yakuniy tashxis', 'Заключительный диагноз')} list={s.finalDiagnosis} /> : null}
           {s.outcome && <Row label={tr('Davolash natijasi', 'Исход лечения')}>{outcomeLabel(tr, s.outcome)}</Row>}
           <RxRows list={rx.filter((r) => r.stayId === s.id)} label={tr('Tayinlovlar', 'Назначения')} />
+          {!!s.exams?.length && (
+            <Row label={tr("Shifokorlar ko'rigi", 'Осмотр врачей')}>
+              <ul className="space-y-0.5">
+                {asc(s.exams, (e) => e.at).map((e) => (
+                  <li key={e.id} className="whitespace-pre-line">
+                    <span className="text-slate-500 tabular-nums">{fmtDateTime(e.at)}</span> <span className="text-slate-500">({shortName(staff(e.doctorId)?.fullName)})</span> — {e.text}
+                  </li>
+                ))}
+              </ul>
+            </Row>
+          )}
           {s.diary.length > 0 && (
             <Row label={tr('Kundalik', 'Дневник')}>
               <ul className="space-y-0.5">

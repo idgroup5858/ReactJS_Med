@@ -61,6 +61,7 @@ export default function StayCardPrint() {
   const rx = db.prescriptions.filter((r) => r.stayId === stay.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const orders = db.orders.filter((o) => o.stayId === stay.id && o.status !== 'cancelled').sort((a, b) => a.no - b.no)
   const diary = [...stay.diary].sort((a, b) => a.at.localeCompare(b.at))
+  const exams = [...(stay.exams ?? [])].sort((a, b) => a.at.localeCompare(b.at))
   const age = patient ? ageYears(patient.birthDate, dateOf(stay.admittedAt)) : undefined
   const moves = stay.beds.map((b) => {
     const room = db.rooms.find((r) => r.id === b.roomId)
@@ -135,6 +136,27 @@ export default function StayCardPrint() {
         <Row n={14} label="Kasallik natijasi">{stay.outcome ? outcomeLabel(uz, stay.outcome) : ''}</Row>
         <Row n={15} label="Palatadan palataga o'tkazilishi">{moves.join('; ')}</Row>
         <Row n={16} label="Davolovchi vrach">{doctor?.fullName}</Row>
+      </div>
+
+      {/* alohida bet: yozuvlar chiziqlar ustida, qolgan joyi — qo'lda yozish uchun bo'sh chiziqlar (qator 8 mm, 31 qator) */}
+      <div className="mt-8 break-before-page break-after-page print:mt-0">
+        <div className="mb-2 text-center leading-snug">
+          <div className="text-[14px] font-bold uppercase">Bo'lim shifokorlarining ko'rigi</div>
+          <div className="text-[12px] font-bold">(tekshirish va davolash rejasi)</div>
+        </div>
+        <div
+          className="min-h-[248mm] text-[12.5px] leading-[8mm]"
+          style={{ backgroundImage: 'linear-gradient(to bottom, transparent 7.7mm, #475569 7.7mm)', backgroundSize: '100% 8mm' }}
+        >
+          {exams.map((e) => (
+            <div key={e.id} className="break-words whitespace-pre-line">
+              <b>
+                {fmtDateTime(e.at)}, {shortName(db.staff.find((x) => x.id === e.doctorId)?.fullName)}:
+              </b>{' '}
+              {e.text}
+            </div>
+          ))}
+        </div>
       </div>
 
       <H>Tayinlovlar varaqasi</H>

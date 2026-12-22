@@ -191,6 +191,11 @@ export async function addDiary(stayId: ID, _doctorId: ID | undefined, text: stri
   await post<Stay>(`/stays/${seg(stayId)}/diary`, { text })
 }
 
+/** Bo'lim shifokorlarining ko'rigi (tekshirish va davolash rejasi). */
+export async function addStayExam(stayId: ID, text: string): Promise<void> {
+  await post<Stay>(`/stays/${seg(stayId)}/exams`, { text })
+}
+
 /** Chiqarish (vrach): yakuniy tashxis va natija; faol tayinlovlar to'xtatiladi. To'lov — kassada (settleStay). */
 export async function discharge(stayId: ID, input: { finalDiagnosis: Diagnosis[]; outcome: StayOutcome }): Promise<void> {
   await post<Stay>(`/stays/${seg(stayId)}/discharge`, input)
