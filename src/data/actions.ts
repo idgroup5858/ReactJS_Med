@@ -196,6 +196,15 @@ export async function addStayExam(stayId: ID, text: string): Promise<void> {
   await post<Stay>(`/stays/${seg(stayId)}/exams`, { text })
 }
 
+/** Kundalik / ko'rik yozuvini tahrirlash va o'chirish — faqat yozgan vrach, bemor yotgan paytda. */
+export async function editStayNote(stayId: ID, kind: 'diary' | 'exams', noteId: ID, text: string): Promise<void> {
+  await patch<Stay>(`/stays/${seg(stayId)}/${kind}/${seg(noteId)}`, { text })
+}
+
+export async function removeStayNote(stayId: ID, kind: 'diary' | 'exams', noteId: ID): Promise<void> {
+  await del<Stay>(`/stays/${seg(stayId)}/${kind}/${seg(noteId)}`)
+}
+
 /** Chiqarish (vrach): yakuniy tashxis va natija; faol tayinlovlar to'xtatiladi. To'lov — kassada (settleStay). */
 export async function discharge(stayId: ID, input: { finalDiagnosis: Diagnosis[]; outcome: StayOutcome }): Promise<void> {
   await post<Stay>(`/stays/${seg(stayId)}/discharge`, input)

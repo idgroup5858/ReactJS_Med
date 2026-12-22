@@ -9,12 +9,14 @@ import {
   FlaskConical,
   ListChecks,
   NotebookPen,
+  Pencil,
   Plus,
   Printer,
   Receipt,
   Send,
   Siren,
   Stethoscope,
+  Trash2,
 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -33,13 +35,13 @@ import { RadioGroup } from '@/components/ui/RadioGroup'
 import { Tabs } from '@/components/ui/Tabs'
 import { EmptyState, InfoRow, Progress, StatTile } from '@/components/ui/misc'
 import { cx } from '@/components/ui/cx'
-import { addDiary, addStayExam, discharge } from '@/data/actions'
+import { addDiary, addStayExam, discharge, editStayNote, removeStayNote } from '@/data/actions'
 import { useDb } from '@/data/db'
 import { stayBill, stayDays, stayLocation, taskStats, tasksForDate } from '@/domain/clinic'
 import { todayISO } from '@/domain/dates'
 import { fmtDate, fmtDateTime, fmtSum, fmtTime, shortName } from '@/domain/format'
 import { OUTCOMES, categoryLabel, diagnosisKindLabel, outcomeLabel, routeDoneLabel, taskStatusLabel, transportLabel } from '@/domain/labels'
-import type { Diagnosis, Stay, StayOutcome } from '@/domain/types'
+import type { Diagnosis, Stay, StayNote, StayOutcome } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { confirmDialog, toast } from '@/lib/swal'
@@ -290,12 +292,14 @@ function Notes({ kind, stay, canEdit }: { kind: 'diary' | 'exams'; stay: Stay; c
   const me = useMe()
   const db = useDb()
   const [text, setText] = useState('')
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const [busy, run] = useBusy()
+  const [editBusy, runEdit] = useBusy()
   const exams = kind === 'exams'
   const entries = [...(stay[kind] ?? [])].sort((a, b) => b.at.localeCompare(a.at))
   const add = () => {
     const value = text.trim()
-    if (!value) return
+    if (isBlank(value)) return
     void run(async () => {
       await (exams ? addStayExam(stay.id, value) : addDiary(stay.id, me.id, value))
       // yuborilayotganda matn o'zgartirilgan bo'lsa — yangisi o'chirilmaydi
@@ -307,6 +311,24 @@ function Notes({ kind, stay, canEdit }: { kind: 'diary' | 'exams'; stay: Stay; c
     "Ahvoli: o'rtacha og'irlikda, dinamikasi ijobiy. Shikoyatlari: kamaygan. AQB __/__ mm sim.ust., puls __ /daq, t __ °C. Davolash davom ettirilmoqda.",
     'Состояние средней тяжести, динамика положительная. Жалобы: уменьшились. АД __/__ мм рт.ст., пульс __ уд/мин, t __ °C. Лечение продолжается.',
   )
+  /** bo'sh yoki to'ldirilmagan shablon — saqlanmaydi */
+  const isBlank = (value: string) => !value.trim() || value.trim() === template.trim()
+  const save = () => {
+    if (!editing || isBlank(editing.text)) return
+    const { id, text: value } = editing
+    void runEdit(async () => {
+      await editStayNote(stay.id, kind, id, value.trim())
+      setEditing(null)
+      toast(tr('Saqlandi', 'Сохранено'))
+    })
+  }
+  const remove = async (note: StayNote) => {
+    if (!(await confirmDialog(tr("Yozuv o'chirilsinmi?", 'Удалить запись?'), fmtDateTime(note.at), tr("O'chirish", 'Удалить'), true))) return
+    await runEdit(async () => {
+      await removeStayNote(stay.id, kind, note.id)
+      toast(tr("Yozuv o'chirildi", 'Запись удалена'))
+    })
+  }
   return (
     <div className="space-y-4">
       {canEdit && (
@@ -317,7 +339,7 @@ function Notes({ kind, stay, canEdit }: { kind: 'diary' | 'exams'; stay: Stay; c
               {tr('Shablon', 'Шаблон')}
             </Button>
             <div className="flex-1" />
-            <Button size="sm" variant="primary" icon={Plus} loading={busy} disabled={!text.trim()} onClick={add}>
+            <Button size="sm" variant="primary" icon={Plus} loading={busy} disabled={isBlank(text)} onClick={add}>
               {tr("Qo'shish", 'Добавить')}
             </Button>
           </div>
@@ -332,8 +354,33 @@ function Notes({ kind, stay, canEdit }: { kind: 'diary' | 'exams'; stay: Stay; c
               <span className="absolute top-1.5 -left-[27px] size-3 rounded-full bg-brand-gradient ring-4 ring-white" />
               <div className="text-xs text-slate-500">
                 <b className="text-brand-800 tabular-nums">{fmtDateTime(e.at)}</b> · {shortName(db.staff.find((s) => s.id === e.doctorId)?.fullName)}
+                {e.editedAt && <span className="text-slate-400"> · {tr('tahrirlangan', 'изменено')} {fmtDateTime(e.editedAt)}</span>}
+                {canEdit && e.doctorId === me.id && editing?.id !== e.id && (
+                  <span className="ml-2 inline-flex gap-1 align-middle">
+                    <button type="button" disabled={editBusy} className="rounded p-1 text-slate-400 hover:bg-sky-soft hover:text-brand-600" title={tr('Tahrirlash', 'Изменить')} aria-label={tr('Tahrirlash', 'Изменить')} onClick={() => setEditing({ id: e.id, text: e.text })}>
+                      <Pencil size={14} />
+                    </button>
+                    <button type="button" disabled={editBusy} className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600" title={tr("O'chirish", 'Удалить')} aria-label={tr("O'chirish", 'Удалить')} onClick={() => void remove(e)}>
+                      <Trash2 size={14} />
+                    </button>
+                  </span>
+                )}
               </div>
-              <div className="mt-0.5 text-sm whitespace-pre-line text-slate-700">{e.text}</div>
+              {editing?.id === e.id ? (
+                <div className="mt-1">
+                  <textarea autoFocus className="input min-h-[110px] resize-y py-2" value={editing.text} onChange={(ev) => setEditing({ id: e.id, text: ev.target.value })} />
+                  <div className="mt-2 flex justify-end gap-2">
+                    <Button size="sm" variant="ghost" disabled={editBusy} onClick={() => setEditing(null)}>
+                      {tr('Bekor qilish', 'Отмена')}
+                    </Button>
+                    <Button size="sm" variant="primary" loading={editBusy} disabled={isBlank(editing.text) || editing.text.trim() === e.text} onClick={save}>
+                      {tr('Saqlash', 'Сохранить')}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-0.5 text-sm whitespace-pre-line text-slate-700">{e.text}</div>
+              )}
             </li>
           ))}
         </ol>
