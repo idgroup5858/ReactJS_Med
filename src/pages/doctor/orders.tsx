@@ -15,7 +15,7 @@ import { fmtDate, fmtSum, shortName } from '@/domain/format'
 import { categoryLabel } from '@/domain/labels'
 import { flagValue } from '@/domain/labNorms'
 import type { Db, ID, LabParam, Order, Patient } from '@/domain/types'
-import { useLang, useLoc, useTr } from '@/i18n'
+import { useLoc, useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
 import { useLabNames } from '@/pages/lab/labNames'
@@ -123,7 +123,6 @@ function ResultCell({ o }: { o: Order }) {
 export function OrdersList({ orders, showDate }: { orders: Order[]; showDate?: boolean }) {
   const tr = useTr()
   const loc = useLoc()
-  const lang = useLang()
   if (!orders.length) return <div className="py-6 text-center text-sm text-slate-400">{tr("Yo'llanma berilmagan", 'Направлений нет')}</div>
   return (
     <div className="overflow-x-auto">
@@ -146,7 +145,7 @@ export function OrdersList({ orders, showDate }: { orders: Order[]; showDate?: b
               <td>
                 <div className="font-medium text-slate-800">
                   {loc(o.title)}
-                  <span className="text-slate-400">{orderQtySuffix(o, lang === 'ru' ? 'ru' : 'uz')}</span>
+                  <span className="text-slate-400">{tr(orderQtySuffix(o, 'uz'), orderQtySuffix(o, 'ru'))}</span>
                 </div>
                 <div className="text-[11px] text-slate-400">{categoryLabel(tr, o.category)}</div>
                 {o.note && (

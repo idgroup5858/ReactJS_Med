@@ -189,7 +189,11 @@ export default function PhysioPage() {
                           </td>
                           <td>
                             {loc(o.title)}
-                            {o.units && <span className="ml-1 text-xs text-slate-500">· {o.units} Ed</span>}
+                            {o.units && (
+                              <span className="ml-1 text-xs text-slate-500">
+                                · {o.units} {tr('birlik', 'ед.')}
+                              </span>
+                            )}
                             <AreaLine note={o.note} />
                           </td>
                           <td className="text-center tabular-nums">
@@ -248,7 +252,11 @@ export default function PhysioPage() {
                           <td className="font-medium text-slate-800">{p ? patientName(p) : '—'}</td>
                           <td>
                             {loc(o.title)}
-                            {o.units && <span className="ml-1 text-xs text-slate-500">· {o.units} Ed</span>}
+                            {o.units && (
+                              <span className="ml-1 text-xs text-slate-500">
+                                · {o.units} {tr('birlik', 'ед.')}
+                              </span>
+                            )}
                             <AreaLine note={o.note} />
                           </td>
                           <td className="text-center tabular-nums">
@@ -343,7 +351,8 @@ function CourseCard({
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {o.units && (
               <Badge tone="blue" icon={Timer}>
-                {o.units} Ed{minutes ? ` · ~${minutes} ${tr('daq', 'мин')}` : ''}
+                {o.units} {tr('birlik', 'ед.')}
+                {minutes ? ` · ~${minutes} ${tr('daq', 'мин')}` : ''}
               </Badge>
             )}
             {place && (

@@ -141,7 +141,7 @@ export function protocolFieldFlag(f: ProtocolField, raw: string | undefined): 'l
   return undefined
 }
 
-/** Massaj: Ed → daqiqa (sozlamalardagi jadval; aniq qiymat bo'lmasa — eng yaqin kichigi bo'yicha proporsional). */
+/** Massaj: birlik → daqiqa (sozlamalardagi jadval; aniq qiymat bo'lmasa — eng yaqin kichigi bo'yicha proporsional). */
 export function massageMinutes(db: Db, units: number | undefined): number | undefined {
   if (!units) return undefined
   const table = [...db.settings.massageMinutes].sort((a, b) => a.units - b.units)

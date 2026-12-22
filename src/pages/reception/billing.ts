@@ -17,7 +17,7 @@ export const PAY_ICONS: Record<PaymentMethod, LucideIcon> = {
   mixed: WalletCards,
 }
 
-/** Buyurtma nomi + miqdor: "Massaj — 10 seans × 3 Ed" */
+/** Buyurtma nomi + miqdor: "Massaj — 10 seans × 3 birlik" */
 export function useOrderLabel(): (o: Order) => string {
   const tr = useTr()
   const loc = useLoc()

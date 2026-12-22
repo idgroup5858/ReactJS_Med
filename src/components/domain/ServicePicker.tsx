@@ -39,7 +39,7 @@ function Stepper({ value, onChange, min = 1, max = 30, suffix }: { value: number
 
 /**
  * Xizmat tanlash (qabulxona va vrach yo'llanmasi uchun): toifa → qidiruv → bosib tanlash.
- * Kurslar (fizio, massaj, kurs deb belgilangan qo'shilgan toifa) uchun seanslar soni, massajda — seansdagi birliklar (Ed),
+ * Kurslar (fizio, massaj, kurs deb belgilangan qo'shilgan toifa) uchun seanslar soni, massajda — seansdagi birliklar,
  * fizio / massajda — muolaja sohasi (izoh). Qolganlariga izoh — "+ Izoh" bilan.
  * `categories` berilmasa — barcha faol toifalar (admin qo'shganlari ham).
  */
@@ -119,7 +119,7 @@ export function ServicePicker({
                   </span>
                   <span className="shrink-0 text-[13px] font-semibold text-brand-800 tabular-nums">
                     {fmtMoney(s.price)}
-                    {s.perUnit && <span className="text-[11px] font-normal text-slate-400"> /{tr('Ed', 'ед.')}</span>}
+                    {s.perUnit && <span className="text-[11px] font-normal text-slate-400"> /{tr('birlik', 'ед.')}</span>}
                     {!s.perUnit && isCourse(s) && <span className="text-[11px] font-normal text-slate-400"> /{tr('seans', 'сеанс')}</span>}
                   </span>
                 </button>
@@ -149,7 +149,7 @@ export function ServicePicker({
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
                   {isCourse(s) && <Stepper value={it.qty ?? 1} onChange={(v) => patch(s.id, { qty: v })} suffix={tr('seans', 'сеанс.')} />}
-                  {s.perUnit && <Stepper value={it.units ?? 1} max={10} onChange={(v) => patch(s.id, { units: v })} suffix={tr('Ed', 'ед.')} />}
+                  {s.perUnit && <Stepper value={it.units ?? 1} max={10} onChange={(v) => patch(s.id, { units: v })} suffix={tr('birlik', 'ед.')} />}
                   {!hasArea(s) && it.note === undefined && noteFor !== s.id && (
                     <button type="button" onClick={() => setNoteFor(s.id)} className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-slate-500 hover:text-brand-600">
                       <Plus size={12} /> {tr('Izoh', 'Примечание')}
