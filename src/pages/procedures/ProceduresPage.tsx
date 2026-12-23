@@ -94,7 +94,7 @@ export default function ProceduresPage() {
     })
   }
 
-  const title = cats.length === 1 ? loc(cats[0].name) : tr('Xizmatlar navbati', 'Очередь услуг')
+  const title = tr('Xizmatlar navbati', 'Очередь услуг')
 
   if (cats.length === 0)
     return (
@@ -119,7 +119,14 @@ export default function ProceduresPage() {
       <PageHeader
         icon={ClipboardCheck}
         title={title}
-        subtitle={me.role === 'admin' ? tr("To'langan va statsionar bemorlarning yo'llanmalari", 'Оплаченные направления и направления стационарных пациентов') : `${me.fullName}${me.specialty ? ` · ${loc(me.specialty)}` : ''}`}
+        subtitle={[
+          // toifa bitta bo'lsa tanlov (tab) chiqmaydi — nomi shu yerda
+          cats.length === 1 && loc(cats[0].name),
+          me.role === 'admin' ? tr("To'langan va statsionar bemorlarning yo'llanmalari", 'Оплаченные направления и направления стационарных пациентов') : me.fullName,
+          me.role !== 'admin' && me.specialty && loc(me.specialty),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         actions={
           cats.length > 1 && (
             <Tabs<string>
