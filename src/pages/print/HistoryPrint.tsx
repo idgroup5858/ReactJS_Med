@@ -143,7 +143,17 @@ export default function HistoryPrint() {
   return (
     <PrintPage
       title={tr('Elektron kasallik tarixi', 'Электронная история болезни')}
-      subtitle={`${tr('Karta', 'Карта')} № ${patient.cardNo}`}
+      subtitle={
+        <>
+          {tr('Ambulator karta', 'Амбулаторная карта')} № {patient.cardNo}
+          {stays.length > 0 && (
+            <>
+              {' · '}
+              {tr('Statsionar karta', 'Карта стационара')} № {stays.map((s) => s.no).join(', ')}
+            </>
+          )}
+        </>
+      }
       footer={
         <div className="flex items-end justify-between gap-6">
           <SignLine label={tr('Mas\'ul vrach', 'Ответственный врач')} name={responsible ? staffName(responsible) : undefined} />

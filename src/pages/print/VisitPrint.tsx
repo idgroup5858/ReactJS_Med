@@ -5,7 +5,7 @@ import { PrintPage, SignLine } from '@/components/print/PrintPage'
 import { useDb } from '@/data/db'
 import { ageYears } from '@/domain/dates'
 import { fmtDate, fmtPhone, fmtTime, patientName, shortName } from '@/domain/format'
-import { ageLabel, categoryLabel, diagnosisKindLabel, sexLabel, vitalsText } from '@/domain/labels'
+import { ageLabel, diagnosisKindLabel, sexLabel, vitalsText } from '@/domain/labels'
 import { useLoc, useTr } from '@/i18n'
 import { rxLine } from '@/pages/doctor/rx'
 
@@ -18,7 +18,7 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/** Vrach ko'rigi xulosasi (bemorga beriladi). */
+/** Vrach ko'rigi xulosasi (bemorga beriladi). Yo'llanmalar chop etilmaydi — ular faqat ekranda (`VisitView`). */
 export default function VisitPrint() {
   const { id } = useParams()
   const tr = useTr()
@@ -37,7 +37,6 @@ export default function VisitPrint() {
   const patient = db.patients.find((p) => p.id === visit.patientId)
   const doctor = db.staff.find((s) => s.id === visit.doctorId)
   const rx = db.prescriptions.filter((r) => r.visitId === visit.id && !r.stayId && r.status === 'active')
-  const orders = db.orders.filter((o) => o.visitId === visit.id && o.status !== 'cancelled')
   const vt = vitalsText(tr, visit.vitals)
 
   return (
@@ -56,7 +55,7 @@ export default function VisitPrint() {
           <tr>
             <td className="w-40 py-0.5 text-slate-500">{tr('F.I.Sh.', 'Ф.И.О.')}:</td>
             <td className="py-0.5 font-semibold">{patientName(patient)}</td>
-            <td className="w-32 py-0.5 text-slate-500">{tr('Karta №', 'Карта №')}:</td>
+            <td className="w-32 py-0.5 text-slate-500">{tr('Ambulator karta №', 'Амбулаторная карта №')}:</td>
             <td className="py-0.5">{patient?.cardNo}</td>
           </tr>
           <tr>
@@ -94,16 +93,6 @@ export default function VisitPrint() {
           {visit.diagnoses.map((d, i) => (
             <div key={i}>
               <span className="text-slate-500">{diagnosisKindLabel(tr, d.kind)}:</span> <b>{diagnosisText(d)}</b>
-            </div>
-          ))}
-        </Block>
-      )}
-      {orders.length > 0 && (
-        <Block title={tr("Tekshiruvlarga yo'llanma", 'Направления на обследования')}>
-          {orders.map((o, i) => (
-            <div key={o.id}>
-              {i + 1}. {loc(o.title)} <span className="text-slate-500">({categoryLabel(tr, o.category)})</span>
-              {o.note && <span> — {o.note}</span>}
             </div>
           ))}
         </Block>

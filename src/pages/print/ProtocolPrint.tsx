@@ -6,6 +6,7 @@ import { useDb } from '@/data/db'
 import { ageYears } from '@/domain/dates'
 import { fmtDate, fmtDateTime, patientName, staffName } from '@/domain/format'
 import { sexLabel } from '@/domain/labels'
+import { resultTemplateIds } from '@/domain/protocols'
 import type { Order } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
 import { ProtocolView } from '@/pages/diagnostics/ProtocolView'
@@ -40,6 +41,7 @@ export default function ProtocolPrint() {
         .filter((o) => o.patientId === patient.id)
         .map((o, i) => {
           const templates = orderTemplates(db, o)
+          const filled = new Set(resultTemplateIds(o))
           const isUzi = o.category === 'uzi'
           const doctor = db.staff.find((s) => s.id === o.orderedBy && s.role === 'doctor')
           const executor = db.staff.find((s) => s.id === o.executorId)
@@ -66,7 +68,7 @@ export default function ProtocolPrint() {
                   <div className="text-[16px] font-bold tracking-wide text-brand-900 uppercase">
                     {isUzi ? tr('Ultratovush tekshiruvi bayonnomasi', 'Протокол ультразвукового исследования', 'Ультратовуш текшируви баённомаси') : tr('Elektrokardiografiya', 'Электрокардиография')}
                   </div>
-                  <div className="mt-0.5 text-[12.5px] font-semibold text-slate-700">{templates.map((t) => t.name).join(' · ') || loc(o.title)}</div>
+                  <div className="mt-0.5 text-[12.5px] font-semibold text-slate-700">{templates.filter((t) => filled.has(t.id)).map((t) => t.name).join(' · ') || loc(o.title)}</div>
                   <div className="text-[11px] text-slate-500">№ {o.no}</div>
                 </div>
 

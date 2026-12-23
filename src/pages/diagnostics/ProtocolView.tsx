@@ -16,7 +16,13 @@ export function ProtocolView({ order, templates, compact }: { order: Order; temp
     <div className={compact ? 'space-y-4' : 'space-y-3'}>
       {templates.map((t) => {
         const sections = t.sections.map((s) => ({ ...s, fields: s.fields.filter((f) => has(t, f.id)) })).filter((s) => s.fields.length)
-        if (!sections.length) return null
+        // bo'sh bo'lim qog'ozga chiqmaydi, lekin ekranda (qabulxona, chop etishdan oldin) ogohlantiriladi
+        if (!sections.length)
+          return compact || templates.length < 2 ? null : (
+            <div key={t.id} className="no-print rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+              <b>{t.name}</b>: {tr("natija kiritilmagan — UZI vrachi to'ldirishi kerak", 'результат не введён — должен заполнить врач УЗД')}
+            </div>
+          )
         // chop etishda bo'linishi mumkin (aks holda butun bayonnoma keyingi varaqqa o'tib, bo'sh joy qolardi):
         // maydonlar bo'linmaydi, sarlavhalar o'z mazmunidan ajralmaydi
         return (

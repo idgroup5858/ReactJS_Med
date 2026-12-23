@@ -1,6 +1,6 @@
 import { Activity, ArrowDown, ArrowLeft, ArrowUp, CheckCircle2, ChevronRight, ClipboardCheck, FileText, Printer, Save, ScanLine, Sparkles, Wand2 } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { useMe } from '@/app/session'
 import { PatientHeader } from '@/components/domain/PatientHeader'
 import { OrderStatusBadge } from '@/components/domain/StatusBadge'
@@ -54,11 +54,36 @@ function ProtocolForm({ order, patient, templates }: { order: Order; patient: Pa
   const [values, setValues] = useState<Record<string, string>>(() => ({ ...order.protocol?.values }))
   const [conclusion, setConclusion] = useState(order.protocol?.conclusion ?? '')
   const [recommendation, setRecommendation] = useState(order.protocol?.recommendation ?? '')
-  const [dirty, setDirty] = useState(false)
+  const [dirty, setDirtyState] = useState(false)
+  // `useBlocker` saqlashdan keyingi o'tishda eski qiymatni ko'rmasin
+  const dirtyRef = useRef(false)
+  const setDirty = (v: boolean) => {
+    dirtyRef.current = v
+    setDirtyState(v)
+  }
   const [saving, runSave] = useBusy()
   const [finishing, runFinish] = useBusy()
   // tahrirlar soni: saqlash javobini kutayotganda kiritilgan o'zgarishlar "saqlanmagan" bo'lib qolsin
   const edits = useRef(0)
+
+  // saqlanmagan yozuvlar jimgina yo'qolmasin: boshqa sahifaga o'tishda va tab yopilganda so'raladi
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirtyRef.current && currentLocation.pathname !== nextLocation.pathname)
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    void confirmDialog(
+      tr("Saqlanmagan o'zgarishlar bor", 'Есть несохранённые изменения'),
+      tr("Chiqsangiz, yozganlaringiz yo'qoladi.", 'Если выйти, введённые данные пропадут.'),
+      tr('Saqlamasdan chiqish', 'Выйти без сохранения'),
+      true,
+    ).then((ok) => (ok ? blocker.proceed() : blocker.reset()))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocker.state])
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
 
   const isEkg = order.category === 'ekg'
   const by = db.staff.find((s) => s.id === order.orderedBy)
@@ -125,6 +150,16 @@ function ProtocolForm({ order, patient, templates }: { order: Order; patient: Pa
       toast(tr('Xulosa yozilmagan', 'Не заполнено заключение'), 'warning')
       return
     }
+    const empty = templates.filter((t) => !t.sections.some((s) => s.fields.some((f) => values[fieldKey(t, f)]?.trim())))
+    if (templates.length > 1 && empty.length) {
+      const names = empty.map((t) => t.name).join(', ')
+      const ok = await confirmDialog(
+        tr("To'ldirilmagan bo'limlar bor", 'Есть незаполненные разделы'),
+        tr(`${names} — natija kiritilmagan, qog'ozga chiqmaydi. Davom etasizmi?`, `${names} — результат не введён и не будет напечатан. Продолжить?`),
+        tr('Ha, tayyor', 'Да, готово'),
+      )
+      if (!ok) return
+    }
     const sizes = allFields.filter(({ f }) => f.kind === 'number')
     const emptySizes = sizes.filter(({ t, f }) => !values[fieldKey(t, f)]?.trim()).length
     if (sizes.length && emptySizes === sizes.length) {
@@ -141,6 +176,16 @@ function ProtocolForm({ order, patient, templates }: { order: Order; patient: Pa
     })
   }
 
+  /** Tayyor bayonnomaga kiritilgan o'zgarishlar avval saqlanadi, keyin chop etiladi / keyingisiga o'tiladi. */
+  const saveThen = (next: () => void) =>
+    runSave(async () => {
+      if (dirtyRef.current) {
+        await save(false)
+        toast(tr('Saqlandi', 'Сохранено'))
+      }
+      next()
+    })
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -155,7 +200,7 @@ function ProtocolForm({ order, patient, templates }: { order: Order; patient: Pa
               </Button>
             )}
             {order.status === 'done' && (
-              <Button variant="primary" icon={Printer} onClick={() => window.open(`/print/protocol/${order.id}`, '_blank')}>
+              <Button variant="primary" icon={Printer} loading={saving} onClick={() => saveThen(() => window.open(`/print/protocol/${order.id}`, '_blank'))}>
                 {tr('Chop etish', 'Печать')}
               </Button>
             )}
@@ -323,8 +368,8 @@ function ProtocolForm({ order, patient, templates }: { order: Order; patient: Pa
               {tr('Tayyor', 'Готово')}
             </Button>
           ) : (
-            <Button variant="primary" icon={ChevronRight} onClick={() => navigate(others[0] ? `/diagnostics/${others[0].id}` : '/diagnostics')}>
-              {others[0] ? tr('Keyingi tekshiruv', 'Следующее исследование') : tr('Navbatga', 'К очереди')}
+            <Button variant="primary" icon={ChevronRight} loading={saving} onClick={() => saveThen(() => navigate(others[0] ? `/diagnostics/${others[0].id}` : '/diagnostics'))}>
+              {dirty ? tr('Saqlash va davom etish', 'Сохранить и продолжить') : others[0] ? tr('Keyingi tekshiruv', 'Следующее исследование') : tr('Navbatga', 'К очереди')}
             </Button>
           )}
         </div>
