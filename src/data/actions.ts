@@ -3,6 +3,7 @@ import { replaceToken, withTokenRenewal } from '@/app/session'
 import type { CommandResponse, PasswordResponse } from '@/domain/api'
 import {
   PATIENT_UNSET,
+  PRESCRIPTION_UNSET,
   SETTINGS_UNSET,
   VISIT_UNSET,
   type AdmitInput,
@@ -16,6 +17,7 @@ import {
   type PatchBody,
   type PatientInput,
   type PrescriptionInput,
+  type PrescriptionPatch,
   type ProfileInput,
   type SettingsPatch,
   type StockItemInput,
@@ -215,6 +217,11 @@ export async function discharge(stayId: ID, input: { finalDiagnosis: Diagnosis[]
 export function addPrescription(input: PrescriptionInput & { doctorId?: ID }): Promise<Prescription> {
   const { doctorId: _doctorId, ...body } = input
   return post<Prescription>('/prescriptions', body)
+}
+
+/** Tahrirlash (faqat o'zgargan maydonlar). Javob — amaldagi tayinlov: o'zi yoki, boshlangan bo'lsa, o'rniga ochilgani. */
+export function editPrescription(id: ID, value: PrescriptionPatch): Promise<Prescription> {
+  return patch<Prescription>(`/prescriptions/${seg(id)}`, splitPatch(value, PRESCRIPTION_UNSET))
 }
 
 export async function stopPrescription(id: ID): Promise<void> {

@@ -1,16 +1,20 @@
-import { AlertTriangle, Clock, Pill, Plus, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { AlertTriangle, Clock, History, Pencil, Pill, Plus, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMe } from '@/app/session'
+import { useNow } from '@/app/useNow'
 import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Modal'
 import { cx } from '@/components/ui/cx'
-import { addPrescription } from '@/data/actions'
+import { addPrescription, editPrescription } from '@/data/actions'
+import { useDb } from '@/data/db'
 import { drugName, searchDrugs, type Drug } from '@/data/drugs'
-import { addDays, todayISO } from '@/domain/dates'
+import { planRxEdit, rxEndDate, type RxEditPlan } from '@/domain/clinic'
+import { addDays, diffDays, toISODate, todayISO } from '@/domain/dates'
 import { fmtDate } from '@/domain/format'
+import type { PrescriptionPatch } from '@/domain/inputs'
 import { RX_ROUTES, routeLabel } from '@/domain/labels'
-import type { ID, RxRoute } from '@/domain/types'
+import type { ID, Prescription, RxRoute } from '@/domain/types'
 import { useLang, useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
@@ -64,7 +68,7 @@ function guessRoute(text: string): RxRoute | undefined {
 }
 
 /** Dori nomi: yozilganda ko'p ishlatiladigan dorilar taklif qilinadi (lotin, kirill yoki rus harflarida qidiriladi). */
-function DrugInput({ value, onChange, invalid }: { value: string; onChange: (v: string) => void; invalid: boolean }) {
+function DrugInput({ value, onChange, invalid, autoFocus }: { value: string; onChange: (v: string) => void; invalid: boolean; autoFocus: boolean }) {
   const tr = useTr()
   const lang = useLang()
   const [open, setOpen] = useState(false)
@@ -84,7 +88,7 @@ function DrugInput({ value, onChange, invalid }: { value: string; onChange: (v: 
       <input
         className="input"
         value={value}
-        autoFocus
+        autoFocus={autoFocus}
         aria-invalid={invalid}
         aria-expanded={show}
         aria-autocomplete="list"
@@ -138,9 +142,75 @@ function DrugInput({ value, onChange, invalid }: { value: string; onChange: (v: 
   )
 }
 
+/** Tahrirda: ochilgandagidan farq qiladigan maydonlar (faqat shular yuboriladi — orada boshqa vrach o'zgartirgani saqlanadi). */
+function changedFields(rx: Prescription, values: Required<Omit<PrescriptionPatch, 'note'>> & Pick<PrescriptionPatch, 'note'>): PrescriptionPatch {
+  const was = { ...rx, times: [...rx.times].sort() }
+  return Object.fromEntries(Object.entries(values).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k as keyof typeof values])))
+}
+
+/** Tahrirlanadigan maydonlar bir xilmi — solishtirish uchun. */
+const content = (r: Prescription) => JSON.stringify([r.drug, r.dose, r.route, r.times, r.startDate, r.days, r.note])
+
+const TONES = {
+  info: { icon: History, box: 'bg-sky-soft text-brand-800 ring-brand-100', mark: 'text-brand-500' },
+  warn: { icon: AlertTriangle, box: 'bg-amber-50 text-amber-800 ring-amber-200', mark: 'text-amber-600' },
+  error: { icon: AlertTriangle, box: 'bg-rose-50 text-rose-700 ring-rose-200', mark: 'text-rose-600' },
+} as const
+
+function Notice({ tone, children }: { tone: keyof typeof TONES; children: ReactNode }) {
+  const { icon: Icon, box, mark } = TONES[tone]
+  return (
+    <div className={cx('flex w-full items-start gap-2 rounded-xl px-3 py-2 text-left text-[13px] ring-1', box)}>
+      <Icon size={16} className={cx('mt-px shrink-0', mark)} />
+      <div className="space-y-0.5">{children}</div>
+    </div>
+  )
+}
+
+/** Statsionar tayinlovini tahrirlash nimaga olib kelishi — saqlashdan oldin (`planRxEdit`: server ham shunday qiladi). */
+function EditNotice({ plan, startDate, perDay, today }: { plan: RxEditPlan; startDate: string; perDay: number; today: string }) {
+  const tr = useTr()
+  if (plan.kind === 'days')
+    return (
+      <Notice tone="error">
+        {plan.min > MAX_DAYS
+          ? tr("Bu kurs ancha oldin tugagan — boshlanish sanasini o'zgartiring", 'Этот курс давно закончился — измените дату начала')
+          : tr(`Kamida ${plan.min} kun kerak: tanlangan kunlar o'tgan yoki belgilangan`, `Нужно не меньше ${plan.min} дн.: выбранные дни уже прошли или отмечены`)}
+      </Notice>
+    )
+  const replace = plan.kind === 'replace'
+  // boshlanishi keyinga surilgan: ungacha dori berilmaydi
+  const later = startDate > today && (replace || plan.was.length > 0)
+  // vaqtlar surilgan: bugun odatdagidan ham, eskisi bo'yicha chiqadiganidan ham ko'p doza beriladi
+  const total = plan.given.length + plan.today.length
+  const extra = plan.given.length > 0 && total > Math.max(perDay, plan.given.length + plan.was.length)
+  if (!replace && !later && !extra) return null
+  const range = replace ? `${fmtDate(plan.startDate)} – ${fmtDate(addDays(plan.startDate, plan.days - 1))}` : ''
+  return (
+    <Notice tone={later || extra ? 'warn' : 'info'}>
+      {replace && <div>{tr(`Eskisi to'xtab, tarixda qoladi. Yangisi ${range} kunlariga ochiladi.`, `Старое остановится и останется в истории. Новое откроется на ${range}.`)}</div>}
+      {later ? (
+        <div className="font-semibold">{tr(`${fmtDate(startDate)} dan oldin bu dori berilmaydi.`, `До ${fmtDate(startDate)} этот препарат даваться не будет.`)}</div>
+      ) : (
+        <div>
+          {plan.given.length > 0 && tr(`Bugun berilgan: ${plan.given.join(', ')}. `, `Сегодня уже дано: ${plan.given.join(', ')}. `)}
+          {plan.today.length
+            ? tr(`Yangisi bo'yicha bugun: ${plan.today.join(', ')}.`, `По новому сегодня: ${plan.today.join(', ')}.`)
+            : tr('Bugunga doza qolmagan — ertadan boshlanadi.', 'На сегодня доз не осталось — начнётся с завтрашнего дня.')}
+        </div>
+      )}
+      {extra && (
+        <div className="font-semibold">
+          {tr(`Bugun jami ${total} marta bo'ladi. Ortiqcha bo'lsa — vaqtlarni ertaga o'zgartiring.`, `Всего за сегодня выйдет ${total} р. Если это лишнее — измените время завтра.`)}
+        </div>
+      )}
+    </Notice>
+  )
+}
+
 /**
- * Tayinlov / retsept qo'shish oynasi. [stayId] bo'lsa — statsionar tayinlovi (hamshira vazifalari hosil bo'ladi),
- * aks holda ambulator retsept. Har ochilganda — toza forma.
+ * Tayinlov / retsept oynasi: qo'shish yoki [edit] berilsa — tahrirlash. [stayId] bo'lsa — statsionar tayinlovi (hamshira
+ * vazifalari hosil bo'ladi), aks holda ambulator retsept. Har ochilganda — toza (tahrirda — to'ldirilgan) forma.
  */
 export function PrescriptionForm({
   open,
@@ -148,15 +218,19 @@ export function PrescriptionForm({
   patientId,
   visitId,
   stayId,
+  edit,
 }: {
   open: boolean
   onClose: () => void
   patientId: ID
   visitId?: ID
   stayId?: ID
+  edit?: Prescription
 }) {
   const tr = useTr()
   const me = useMe()
+  const db = useDb()
+  const now = useNow(30_000)
   // statsionarda usul oldindan tanlanmaydi (avval 'im' edi — tabletkalar ukol bo'lib ketardi): vrach tanlaydi yoki
   // doza/izohdan taxmin qilinadi; ambulator retseptda — ichish
   const defaults = () => ({
@@ -171,6 +245,8 @@ export function PrescriptionForm({
   const [times, setTimes] = useState<string[]>(() => defaults().times)
   const [custom, setCustom] = useState('12:00')
   const [startDate, setStartDate] = useState(todayISO())
+  /** kunlar sonini vrach o'zi o'zgartirgan */
+  const [ownDays, setOwnDays] = useState(false)
   // matn holida: maydonni tozalab boshqa son yozish mumkin ("7" → "" → "3"); saqlashda tekshiriladi
   const [daysText, setDaysText] = useState(() => defaults().days)
   const [note, setNote] = useState('')
@@ -179,20 +255,26 @@ export function PrescriptionForm({
   // "Saqlab, yana qo'shish" bosilganmi — spinner o'sha tugmada
   const [more, setMore] = useState(false)
 
-  // oyna qayta ochildi — oldingi (saqlanmagan) yozuvlar qolmasin
-  const [wasOpen, setWasOpen] = useState(open)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (open) {
+  // oyna qayta ochildi yoki boshqa tayinlovga o'tdi — oldingi (saqlanmagan) yozuvlar qolmasin
+  const target = open ? (edit?.id ?? 'new') : ''
+  const [filled, setFilled] = useState('')
+  const shown = useRef(target)
+  useEffect(() => {
+    shown.current = target
+  })
+  if (target !== filled) {
+    setFilled(target)
+    if (target) {
       const d = defaults()
-      setDrug('')
-      setDose('')
-      setPicked('')
-      setTimes(d.times)
+      setDrug(edit?.drug ?? '')
+      setDose(edit?.dose ?? '')
+      setPicked(edit?.route ?? '')
+      setTimes(edit?.times ?? d.times)
       setCustom('12:00')
-      setStartDate(todayISO())
-      setDaysText(d.days)
-      setNote('')
+      setStartDate(edit?.startDate ?? todayISO())
+      setDaysText(edit ? String(edit.days) : d.days)
+      setOwnDays(false)
+      setNote(edit?.note ?? '')
       setErrors({})
     }
   }
@@ -204,6 +286,28 @@ export function PrescriptionForm({
   const days = parseDays(daysText)
   const clearError = (k: keyof Errors) => setErrors((e) => (e[k] ? { ...e, [k]: undefined } : e))
 
+  const changed =
+    edit && route && days
+      ? changedFields(edit, { drug: drug.trim(), dose: dose.trim(), route, times: [...times].sort(), startDate, days, note: note.trim() || undefined })
+      : undefined
+  // hozirgi holati bo'yicha: oyna ochiq turganda hamshira belgi qo'yishi mumkin
+  const current = edit && db.prescriptions.find((r) => r.id === edit.id)
+  const plan =
+    open && current?.status === 'active' && changed && Object.keys(changed).length && times.length
+      ? planRxEdit(db, db.stays.find((s) => s.id === current.stayId), current, { ...current, ...changed }, now)
+      : undefined
+  // oyna ochiq turganda boshqa xodim shu tayinlovni o'zgartirgan: bu yerda eski qiymatlar ko'rinib turibdi
+  const stale = !busy && !!edit && !!current && content(current) !== content(edit)
+
+  // boshlangan kurs: boshlanishi surilsa ham o'sha kuni tugaydi (kunlar sonini vrach o'zi o'zgartirmagan bo'lsa)
+  const changeStart = (v: string) => {
+    setStartDate(v)
+    if (!edit?.stayId || ownDays) return
+    const started = !!edit.replacesId || edit.startDate < todayISO() || db.taskMarks.some((m) => m.prescriptionId === edit.id)
+    const left = diffDays(v, rxEndDate(edit)) + 1
+    setDaysText(String(started && left >= 1 && left <= MAX_DAYS ? left : edit.days))
+  }
+
   const submit = (again: boolean) => {
     const next: Errors = {
       drug: drug.trim() ? undefined : tr('Dori nomini kiriting', 'Введите название препарата'),
@@ -213,6 +317,17 @@ export function PrescriptionForm({
     }
     setErrors(next)
     if (next.drug || next.route || next.times || !days || !route) return
+    if (edit) {
+      if (stale || plan?.kind === 'days') return
+      if (!changed || !Object.keys(changed).length) return onClose()
+      void run(async () => {
+        await editPrescription(edit.id, changed)
+        toast(tr("Tayinlov o'zgartirildi", 'Назначение изменено'))
+        // javob kelguncha boshqa tayinlov ochilgan bo'lsa — uning oynasi yopilib ketmasin
+        if (shown.current === edit.id) onClose()
+      })
+      return
+    }
     // xato bo'lsa — oyna ochiq, kiritilganlar saqlanadi
     void run(async () => {
       setMore(again)
@@ -253,9 +368,15 @@ export function PrescriptionForm({
     <Modal
       open={open}
       onClose={onClose}
-      icon={Pill}
+      icon={edit ? Pencil : Pill}
       size="lg"
-      title={stayId ? tr("Tayinlov qo'shish", 'Добавить назначение') : tr("Retseptga dori qo'shish", 'Добавить препарат в рецепт')}
+      title={
+        edit
+          ? tr('Tayinlovni tahrirlash', 'Изменить назначение')
+          : stayId
+            ? tr("Tayinlov qo'shish", 'Добавить назначение')
+            : tr("Retseptga dori qo'shish", 'Добавить препарат в рецепт')
+      }
       subtitle={
         stayId
           ? tr('Hamshira vazifalari shu jadval bo‘yicha avtomatik hosil bo‘ladi', 'Задачи медсестёр формируются автоматически по этому графику')
@@ -263,13 +384,23 @@ export function PrescriptionForm({
       }
       footer={
         <>
+          {/* tugma ustida: uzun formada pastga tushib, ko'rinmay qolmasin */}
+          {stale ? (
+            <Notice tone="error">
+              {tr("Bu tayinlovni hozirgina boshqa xodim o'zgartirdi. Oynani yopib, qaytadan oching.", 'Это назначение только что изменил другой сотрудник. Закройте окно и откройте заново.')}
+            </Notice>
+          ) : (
+            plan && <EditNotice plan={plan} startDate={startDate} perDay={times.length} today={toISODate(now)} />
+          )}
           <Button variant="ghost" onClick={onClose}>
             {tr('Bekor qilish', 'Отмена')}
           </Button>
-          <Button variant="secondary" icon={Plus} loading={busy && more} disabled={busy} onClick={() => submit(true)}>
-            {tr("Saqlab, yana qo'shish", 'Сохранить и добавить ещё')}
-          </Button>
-          <Button variant="primary" loading={busy && !more} disabled={busy} onClick={() => submit(false)}>
+          {!edit && (
+            <Button variant="secondary" icon={Plus} loading={busy && more} disabled={busy} onClick={() => submit(true)}>
+              {tr("Saqlab, yana qo'shish", 'Сохранить и добавить ещё')}
+            </Button>
+          )}
+          <Button variant="primary" loading={busy && (!more || !!edit)} disabled={busy} onClick={() => submit(false)}>
             {tr('Saqlash', 'Сохранить')}
           </Button>
         </>
@@ -280,6 +411,7 @@ export function PrescriptionForm({
           <DrugInput
             value={drug}
             invalid={!!errors.drug}
+            autoFocus={!edit}
             onChange={(v) => {
               setDrug(v)
               if (v.trim()) clearError('drug')
@@ -287,7 +419,8 @@ export function PrescriptionForm({
           />
         </Field>
         <Field label={tr('Doza', 'Доза')}>
-          <input className="input" value={dose} onChange={(e) => setDose(e.target.value)} placeholder="1 g, 500 mg, 2 ml, 1 tab." />
+          {/* tahrirda kursor shu yerda: aks holda klaviatura oyna ortidagi jadvalda qoladi */}
+          <input className="input" value={dose} autoFocus={!!edit} onChange={(e) => setDose(e.target.value)} placeholder="1 g, 500 mg, 2 ml, 1 tab." />
         </Field>
         <Field
           label={tr('Qabul qilish usuli', 'Способ введения')}
@@ -360,6 +493,7 @@ export function PrescriptionForm({
                 type="button"
                 onClick={() => {
                   setDaysText(String(n))
+                  setOwnDays(true)
                   clearError('days')
                 }}
                 className={chip(days === n)}
@@ -372,11 +506,12 @@ export function PrescriptionForm({
               <input
                 className="input input-sm w-24 pr-9 tabular-nums"
                 inputMode="numeric"
-                aria-invalid={!!errors.days}
+                aria-invalid={!!errors.days || plan?.kind === 'days'}
                 value={daysText}
                 onChange={(e) => {
                   const raw = e.target.value.replace(/\D/g, '').slice(0, 2)
                   setDaysText(raw)
+                  setOwnDays(true)
                   if (parseDays(raw)) clearError('days')
                 }}
               />
@@ -392,7 +527,7 @@ export function PrescriptionForm({
         </div>
 
         <Field label={tr('Boshlanish sanasi', 'Дата начала')}>
-          <input type="date" className="input" value={startDate} onChange={(e) => setStartDate(e.target.value || todayISO())} />
+          <input type="date" className="input" value={startDate} onChange={(e) => changeStart(e.target.value || todayISO())} />
         </Field>
         <Field label={tr('Izoh', 'Примечание')}>
           <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={tr('Ovqatdan keyin, sekin yuborilsin...', 'После еды, вводить медленно...')} />

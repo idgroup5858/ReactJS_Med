@@ -1,4 +1,4 @@
-import { Ban, Clock } from 'lucide-react'
+import { Ban, Clock, Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -41,8 +41,8 @@ export async function confirmStopRx(tr: Tr, rx: Prescription, run: typeof runAct
   })
 }
 
-/** Tayinlovlar jadvali (ambulator retsept / statsionar ro'yxati). */
-export function RxTable({ list, canEdit }: { list: Prescription[]; canEdit: boolean }) {
+/** Ambulator retsept ro'yxati. [onEdit] — tahrirlash oynasini ochadi (sahifada). */
+export function RxTable({ list, canEdit, onEdit }: { list: Prescription[]; canEdit: boolean; onEdit: (rx: Prescription) => void }) {
   const tr = useTr()
   const [busy, run] = useBusy()
   // qaysi qatorda "To'xtatish" bosilgan — spinner o'sha tugmada (faqat so'rov davomida)
@@ -79,9 +79,14 @@ export function RxTable({ list, canEdit }: { list: Prescription[]; canEdit: bool
               {rx.note && <div className="mt-0.5 text-xs text-slate-400 italic">{rx.note}</div>}
             </div>
             {canEdit && !stopped && (
-              <Button size="xs" variant="ghost" icon={Ban} loading={busy && stoppingId === rx.id} disabled={busy} onClick={() => stop(rx)}>
-                {tr("To'xtatish", 'Отменить')}
-              </Button>
+              <div className="flex shrink-0 flex-col items-stretch sm:flex-row lg:flex-col xl:flex-row">
+                <Button size="xs" variant="ghost" icon={Pencil} disabled={busy} onClick={() => onEdit(rx)}>
+                  {tr('Tahrirlash', 'Изменить')}
+                </Button>
+                <Button size="xs" variant="ghost" icon={Ban} loading={busy && stoppingId === rx.id} disabled={busy} onClick={() => stop(rx)}>
+                  {tr("To'xtatish", 'Отменить')}
+                </Button>
+              </div>
             )}
           </li>
         )

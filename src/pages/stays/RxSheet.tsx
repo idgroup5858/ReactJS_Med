@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronLeft, ChevronRight, Clock, Minus, Plus, X } from 'lucide-react'
+import { Ban, Check, ChevronLeft, ChevronRight, Clock, Minus, Pencil, Plus, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNow } from '@/app/useNow'
 import { PrescriptionForm } from '@/components/domain/PrescriptionForm'
@@ -6,11 +6,11 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { cx } from '@/components/ui/cx'
 import { useDb } from '@/data/db'
-import { rxBeforeCreated, rxDates, rxEndDate, taskKey } from '@/domain/clinic'
+import { rxEndDate, rxIndex, rxTimesOn, taskKey } from '@/domain/clinic'
 import { addDays, atTime, dateOf, diffDays, todayISO } from '@/domain/dates'
 import { fmtDate, fmtTime, fmtWeekdayShort, shortName } from '@/domain/format'
 import { routeShort, taskStatusLabel } from '@/domain/labels'
-import type { ISODate, Prescription, Stay, TaskMark } from '@/domain/types'
+import type { ID, ISODate, Prescription, Stay, TaskMark } from '@/domain/types'
 import { useLang, useTr } from '@/i18n'
 import { confirmStopRx } from '@/pages/doctor/rx'
 import { routeIcon } from '@/pages/nurse/taskUi'
@@ -33,18 +33,20 @@ function chipState(mark: TaskMark | undefined, due: Date, now: Date): ChipState 
 }
 
 /**
- * Rx tayinlovining [date] kunidagi ko'rinadigan vaqtlari (to'xtatilgan / chiqarilgan vaqtdan keyingilari va tayinlov
- * yozilishidan oldingilari yo'q — `tasksForDate` bilan bir xil qoida).
+ * Varaqadagi tartib: yozilish tartibida, to'xtatilganlari — oxirida. Tahrirlangan tayinlov o'z o'rnida turadi, eski
+ * versiyalari — bevosita tagida.
  */
-function timesOn(rx: Prescription, stay: Stay, date: ISODate, marks: Map<string, TaskMark>): string[] {
-  if (!rxDates(rx).includes(date)) return []
-  return rx.times.filter((t) => {
-    const due = atTime(date, t)
-    if (rx.status === 'stopped' && rx.stoppedAt && due > new Date(rx.stoppedAt)) return false
-    if (stay.dischargedAt && due > new Date(stay.dischargedAt)) return false
-    if (!marks.has(taskKey(rx.id, date, t)) && rxBeforeCreated(rx, due)) return false
-    return true
-  })
+function sheetRows(list: Prescription[]): Prescription[] {
+  const groupOf = new Map<ID, Prescription[]>()
+  const groups: Prescription[][] = []
+  for (const rx of list) {
+    let group = rx.replacesId ? groupOf.get(rx.replacesId) : undefined
+    if (!group) groups.push((group = []))
+    group.unshift(rx)
+    groupOf.set(rx.id, group)
+  }
+  const isActive = (g: Prescription[]) => g[0].status === 'active'
+  return [...groups.filter(isActive), ...groups.filter((g) => !isActive(g))].flat()
 }
 
 /** Tayinlovlar varaqasi: dori × kun jadvali, har bir vaqt — hamshira belgisi holati. */
@@ -55,11 +57,15 @@ export function RxSheet({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
   const now = useNow(30_000)
   const today = todayISO()
   const [open, setOpen] = useState(false)
+  /** tahrirlanayotgan tayinlov (undefined — yangisi qo'shiladi) */
+  const [edit, setEdit] = useState<Prescription>()
+  const openForm = (rx?: Prescription) => {
+    setEdit(rx)
+    setOpen(true)
+  }
 
-  const list = db.prescriptions
-    .filter((r) => r.stayId === stay.id)
-    .sort((a, b) => (a.status === b.status ? a.createdAt.localeCompare(b.createdAt) : a.status === 'active' ? -1 : 1))
-  const marks = useMemo(() => new Map(db.taskMarks.map((m) => [m.id, m])), [db.taskMarks])
+  const list = sheetRows(db.prescriptions.filter((r) => r.stayId === stay.id))
+  const ix = useMemo(() => rxIndex(db), [db])
 
   const first = dateOf(stay.admittedAt)
   const last = useMemo(() => {
@@ -104,7 +110,7 @@ export function RxSheet({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
         </div>
         <div className="flex-1" />
         {canEdit && (
-          <Button size="sm" variant="primary" icon={Plus} onClick={() => setOpen(true)}>
+          <Button size="sm" variant="primary" icon={Plus} onClick={() => openForm()}>
             {tr("Tayinlov qo'shish", 'Добавить назначение')}
           </Button>
         )}
@@ -117,7 +123,7 @@ export function RxSheet({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
           <table className="w-full min-w-[860px] border-collapse text-sm">
             <thead>
               <tr className="bg-sky-soft/70 text-xs text-slate-500">
-                <th className="sticky left-0 z-[1] w-40 bg-sky-soft sm:w-64 px-3 py-2 text-left font-semibold">{tr('Dori / usul', 'Препарат / путь')}</th>
+                <th className={cx('sticky left-0 z-[1] w-40 bg-sky-soft px-3 py-2 text-left font-semibold', canEdit ? 'sm:w-70' : 'sm:w-64')}>{tr('Dori / usul', 'Препарат / путь')}</th>
                 {dates.map((d) => (
                   <th key={d} className={cx('px-1.5 py-2 text-center font-semibold', d === today && 'bg-brand-500/10 text-brand-700')}>
                     <div className="tabular-nums">{fmtDate(d).slice(0, 5)}</div>
@@ -130,6 +136,7 @@ export function RxSheet({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
               {list.map((rx) => {
                 const Icon = routeIcon(rx.route)
                 const stopped = rx.status === 'stopped'
+                const replaced = stopped && list.some((r) => r.replacesId === rx.id)
                 return (
                   <tr key={rx.id} className="border-t border-slate-100 align-top">
                     <td className="sticky left-0 z-[1] bg-white px-3 py-2">
@@ -143,17 +150,26 @@ export function RxSheet({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
                             {routeShort(tr, rx.route)} · {rx.times.length}×/{tr('kun', 'день')} · {fmtDate(rx.startDate).slice(0, 5)}–{fmtDate(rxEndDate(rx)).slice(0, 5)}
                           </div>
                           {rx.note && <div className="truncate text-[11px] text-slate-400 italic">{rx.note}</div>}
-                          {stopped && <Badge tone="red">{tr("to'xtatildi", 'отменено')} {rx.stoppedAt ? fmtDate(rx.stoppedAt).slice(0, 5) : ''}</Badge>}
+                          {stopped && (
+                            <Badge tone={replaced ? 'gray' : 'red'}>
+                              {replaced ? tr("o'zgartirildi", 'изменено') : tr("to'xtatildi", 'отменено')} {rx.stoppedAt ? fmtDate(rx.stoppedAt).slice(0, 5) : ''}
+                            </Badge>
+                          )}
                         </div>
                         {canEdit && !stopped && (
-                          <button type="button" title={tr("To'xtatish", 'Отменить')} onClick={() => confirmStopRx(tr, rx)} className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-600">
-                            <Ban size={14} />
-                          </button>
+                          <div className="flex shrink-0 flex-col sm:flex-row">
+                            <button type="button" title={tr('Tahrirlash', 'Изменить')} aria-label={tr('Tahrirlash', 'Изменить')} onClick={() => openForm(rx)} className="grid size-6 cursor-pointer place-items-center rounded-md text-slate-400 hover:bg-sky-soft hover:text-brand-600">
+                              <Pencil size={14} />
+                            </button>
+                            <button type="button" title={tr("To'xtatish", 'Отменить')} aria-label={tr("To'xtatish", 'Отменить')} onClick={() => confirmStopRx(tr, rx)} className="grid size-6 cursor-pointer place-items-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                              <Ban size={14} />
+                            </button>
+                          </div>
                         )}
                       </div>
                     </td>
                     {dates.map((d) => {
-                      const times = d < first ? [] : timesOn(rx, stay, d, marks)
+                      const times = rxTimesOn(ix, rx, stay, d)
                       return (
                         <td key={d} className={cx('px-1 py-2 text-center', d === today && 'bg-brand-500/5')}>
                           {!times.length ? (
@@ -161,7 +177,7 @@ export function RxSheet({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
                           ) : (
                             <div className="flex flex-col items-center gap-1">
                               {times.map((t) => {
-                                const mark = marks.get(taskKey(rx.id, d, t))
+                                const mark = ix.marks.get(taskKey(rx.id, d, t))
                                 const st = chipState(mark, atTime(d, t), now)
                                 const nurse = mark ? db.staff.find((s) => s.id === mark.nurseId) : undefined
                                 const tip = mark
@@ -193,7 +209,7 @@ export function RxSheet({ stay, canEdit }: { stay: Stay; canEdit: boolean }) {
         )}
       </div>
 
-      <PrescriptionForm open={open} onClose={() => setOpen(false)} patientId={stay.patientId} stayId={stay.id} />
+      <PrescriptionForm open={open} onClose={() => setOpen(false)} patientId={stay.patientId} stayId={stay.id} edit={edit} />
     </div>
   )
 }

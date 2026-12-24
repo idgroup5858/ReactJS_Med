@@ -36,7 +36,7 @@ import { finishVisit, saveVisit, startVisit, type VisitPatch } from '@/data/acti
 import { useDb } from '@/data/db'
 import { addDays, diffDays } from '@/domain/dates'
 import { fmtDate, fmtDateLong, shortName } from '@/domain/format'
-import type { Diagnosis, Visit, Vitals } from '@/domain/types'
+import type { Diagnosis, Prescription, Visit, Vitals } from '@/domain/types'
 import { useLang, useTr } from '@/i18n'
 import { runAction, useBusy } from '@/lib/action'
 import { confirmDialog, toast } from '@/lib/swal'
@@ -124,6 +124,12 @@ function VisitEditor({ visit }: { visit: Visit }) {
   const edits = useRef(0)
   const [editDone, setEditDone] = useState(false)
   const [rxOpen, setRxOpen] = useState(false)
+  /** tahrirlanayotgan dori (undefined — yangisi qo'shiladi) */
+  const [rxEdit, setRxEdit] = useState<Prescription>()
+  const openRx = (rx?: Prescription) => {
+    setRxEdit(rx)
+    setRxOpen(true)
+  }
   const [orderOpen, setOrderOpen] = useState(false)
   const [admitOpen, setAdmitOpen] = useState(false)
   // "Saqlash" (va chop etishdan oldingi saqlash) · yakunlash / "Saqlab yopish" — har biri o'z tugmasida spinner
@@ -362,13 +368,13 @@ function VisitEditor({ visit }: { visit: Visit }) {
             title={tr('Retsept (ambulator)', 'Рецепт (амбулаторно)')}
             action={
               canEdit && (
-                <Button size="sm" variant="soft" icon={Plus} onClick={() => setRxOpen(true)}>
+                <Button size="sm" variant="soft" icon={Plus} onClick={() => openRx()}>
                   {tr("Dori qo'shish", 'Добавить')}
                 </Button>
               )
             }
           >
-            <RxTable list={rxList} canEdit={canEdit} />
+            <RxTable list={rxList} canEdit={canEdit} onEdit={openRx} />
           </Section>
 
           <Section
@@ -513,7 +519,7 @@ function VisitEditor({ visit }: { visit: Visit }) {
         </aside>
       </div>
 
-      <PrescriptionForm open={rxOpen} onClose={() => setRxOpen(false)} patientId={patient.id} visitId={visit.id} />
+      <PrescriptionForm open={rxOpen} onClose={() => setRxOpen(false)} patientId={patient.id} visitId={visit.id} edit={rxEdit} />
       <OrderModal open={orderOpen} onClose={() => setOrderOpen(false)} patientId={patient.id} visitId={visit.id} stayId={activeStay?.id} />
       {admitOpen && (
         <AdmitModal
