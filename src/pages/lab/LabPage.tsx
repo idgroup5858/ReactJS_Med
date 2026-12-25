@@ -23,6 +23,7 @@ export default function LabPage() {
       openPath={(o) => `/lab/${o.id}`}
       // bitta tahlil — guruhdoshlari bilan bitta varaqda; "Hammasini chop etish" — bemorning barcha tayyorlari
       printPath={(orders) => labPrintPath(orders.length === 1 ? labSheetOrders(db, orders[0]) : orders)}
+      periodFilter
     />
   )
 }

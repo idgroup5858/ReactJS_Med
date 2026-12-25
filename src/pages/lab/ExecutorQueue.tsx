@@ -17,10 +17,22 @@ import { fmtDate, fmtDateLong, fmtTime, norm, patientName, staffName } from '@/d
 import { ageLabel, categoryLabel, sexLabel } from '@/domain/labels'
 import type { ID, Order, Patient, ServiceCategory } from '@/domain/types'
 import { useLang, useLoc, useTr } from '@/i18n'
+import { toCyrillic } from '@/i18n/translit'
 import { useBusy } from '@/lib/action'
 import { queueSort, stayPlace } from './labUtil'
 
 type View = 'queue' | 'done' | 'unpaid'
+type Period = 'all' | 'today'
+
+const CYR_FOLD: Record<string, string> = { қ: 'к', ў: 'у', ғ: 'г', ҳ: 'х', ё: 'е', э: 'е' }
+/**
+ * Qidiruv uchun kirill ko'rinish: ism lotinda yozilgan, qidiruv kirillda (yoki aksincha) bo'lsa ham topiladi.
+ * Rus klaviaturasida yozilganini ham topadi: "Курёзова" → "Quryozova" (қ→к, ў→у, ғ→г, ҳ→х, ё/э→е, ъ/ь tushadi).
+ */
+const cyrKey = (s: string) =>
+  norm(toCyrillic(s))
+    .replace(/[ъь]/g, '')
+    .replace(/[қўғҳёэ]/g, (c) => CYR_FOLD[c])
 
 interface Group {
   key: string
@@ -41,6 +53,7 @@ export function ExecutorQueue({
   resultLabel,
   openPath,
   printPath,
+  periodFilter,
 }: {
   categories: ServiceCategory[]
   title: string
@@ -50,6 +63,8 @@ export function ExecutorQueue({
   resultLabel: string
   openPath: (o: Order) => string
   printPath: (orders: Order[]) => string
+  /** "Navbat" va "To'lov kutilmoqda" da "Barcha kunlar / Bugungi" (yo'llanma berilgan kun) — laboratoriyada. */
+  periodFilter?: boolean
 }) {
   const tr = useTr()
   const loc = useLoc()
@@ -60,6 +75,7 @@ export function ExecutorQueue({
   const [view, setView] = useState<View>('queue')
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<ServiceCategory | 'all'>('all')
+  const [period, setPeriod] = useState<Period>('all')
   const [date, setDate] = useState(todayISO())
   const today = todayISO()
   const [busy, run] = useBusy()
@@ -79,14 +95,18 @@ export function ExecutorQueue({
   const doneOn = (d: string) => mine.filter((o) => o.status === 'done' && o.doneAt && dateOf(o.doneAt) === d)
   const doneToday = doneOn(today)
 
-  const source = view === 'queue' ? queue : view === 'unpaid' ? unpaid : doneOn(date)
+  const base = view === 'queue' ? queue : view === 'unpaid' ? unpaid : doneOn(date)
+  const showPeriod = periodFilter && view !== 'done'
+  const createdToday = base.filter((o) => dateOf(o.createdAt) === today)
+  const source = showPeriod && period === 'today' ? createdToday : base
   const needle = norm(q)
+  const needleCyr = needle ? cyrKey(q) : ''
   const filtered = source.filter((o) => {
     if (cat !== 'all' && o.category !== cat) return false
     if (!needle) return true
     const p = db.patients.find((x) => x.id === o.patientId)
-    const hay = norm(`${p ? patientName(p) : ''} ${p?.cardNo ?? ''} ${o.no} ${o.title.uz} ${o.title.ru}`)
-    return hay.includes(needle)
+    const text = `${p ? patientName(p) : ''} ${p?.cardNo ?? ''} ${o.no} ${o.title.uz} ${o.title.ru}`
+    return norm(text).includes(needle) || cyrKey(text).includes(needleCyr)
   })
 
   const groups: Group[] = []
@@ -144,6 +164,17 @@ export function ExecutorQueue({
             value={cat}
             onChange={setCat}
             items={[{ id: 'all', label: tr('Hammasi', 'Все') }, ...catItems.map((c) => ({ id: c, label: categoryLabel(tr, c), count: counts(source)(c) }))]}
+          />
+        )}
+        {showPeriod && (
+          <Tabs<Period>
+            size="sm"
+            value={period}
+            onChange={setPeriod}
+            items={[
+              { id: 'all', label: tr('Barcha kunlar', 'Все дни'), count: base.length },
+              { id: 'today', label: tr('Bugungi', 'Сегодня'), icon: CalendarDays, count: createdToday.length },
+            ]}
           />
         )}
         <div className="flex-1" />
