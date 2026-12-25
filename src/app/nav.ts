@@ -3,6 +3,7 @@ import {
   Activity,
   BedDouble,
   Building2,
+  Cable,
   CalendarClock,
   ChartColumn,
   ClipboardCheck,
@@ -96,6 +97,8 @@ export const NAV: NavItem[] = [
   { to: '/wards', label: (tr) => tr('Palatalar xaritasi', 'Карта палат'), short: (tr) => tr('Palatalar', 'Палаты'), icon: Building2, roles: ['admin', 'reception', 'doctor', 'nurse', 'head_nurse'], group: 'work' },
   { to: '/lab', label: (tr) => tr('Laboratoriya', 'Лаборатория'), short: (tr) => tr('Laboratoriya', 'Лаборатория'), icon: FlaskConical, roles: ['lab', 'admin'], group: 'work' },
   { to: '/diagnostics', label: (tr) => tr('UZI / EKG', 'УЗИ / ЭКГ', 'УЗИ / ЭКГ'), short: (tr) => tr('UZI / EKG', 'УЗИ / ЭКГ', 'УЗИ / ЭКГ'), icon: Activity, roles: ['diagnostics', 'admin'], group: 'work' },
+  // «Apparatlar» (EKG / UZI ulash) — alohida bo'lim, olib tashlash oson
+  { to: '/devices', label: (tr) => tr('Apparatlar', 'Аппараты'), short: (tr) => tr('Apparatlar', 'Аппараты'), icon: Cable, roles: ['diagnostics', 'admin'], group: 'work' },
   { to: '/physio', label: (tr) => tr('Fizioterapiya', 'Физиотерапия'), short: (tr) => tr('Fizio', 'Физио'), icon: HandHeart, roles: ['physio', 'admin'], group: 'work' },
   {
     to: '/procedures',
