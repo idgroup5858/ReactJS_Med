@@ -1,11 +1,13 @@
 import { ClipboardPlus, FlaskConical, MapPin, Send, Stethoscope } from 'lucide-react'
 import { useState } from 'react'
 import { useMe } from '@/app/session'
+import { CourseModal, CourseProgress, isCourseOrder } from '@/components/domain/CourseView'
 import { ResultActions } from '@/components/domain/ResultView'
 import { OrderStatusBadge } from '@/components/domain/StatusBadge'
 import { ServicePicker, itemsTotal } from '@/components/domain/ServicePicker'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { cx } from '@/components/ui/cx'
 import { Modal } from '@/components/ui/Modal'
 import { createOrders, type OrderItemInput } from '@/data/actions'
 import { useDb } from '@/data/db'
@@ -104,25 +106,19 @@ export function OrderModal({
   )
 }
 
-/** Natija havolasi (laboratoriya / UZI-EKG xulosasi) yoki seanslar soni. */
-function ResultCell({ o }: { o: Order }) {
-  const tr = useTr()
-  if (o.category === 'physio' || o.category === 'massage') {
-    const n = o.sessions?.length ?? 0
-    return (
-      <span className="text-xs text-slate-500 tabular-nums">
-        {n}/{o.qty} {tr('seans', 'сеанс.')}
-      </span>
-    )
-  }
+/** Natija havolasi (laboratoriya / UZI-EKG xulosasi) yoki fizio / massaj kursining borishi. */
+function ResultCell({ o, onOpenCourse }: { o: Order; onOpenCourse: () => void }) {
+  if (isCourseOrder(o)) return <CourseProgress order={o} onOpen={onOpenCourse} />
   if (o.status !== 'done') return <span className="text-xs text-slate-400">—</span>
   return <ResultActions order={o} className="-ml-2 whitespace-nowrap" />
 }
 
-/** Yo'llanmalar ro'yxati (vrach ko'rigi / statsionar). */
+/** Yo'llanmalar ro'yxati (vrach ko'rigi / statsionar). Fizio / massaj qatori bosilsa — kursning borishi (seanslar). */
 export function OrdersList({ orders, showDate }: { orders: Order[]; showDate?: boolean }) {
   const tr = useTr()
   const loc = useLoc()
+  // id saqlanadi (yo'llanmaning o'zi emas): oyna ochiq turganda belgilangan seans ham darhol ko'rinadi
+  const [courseId, setCourseId] = useState<ID>()
   if (!orders.length) return <div className="py-6 text-center text-sm text-slate-400">{tr("Yo'llanma berilmagan", 'Направлений нет')}</div>
   return (
     <div className="overflow-x-auto">
@@ -139,7 +135,11 @@ export function OrdersList({ orders, showDate }: { orders: Order[]; showDate?: b
         </thead>
         <tbody>
           {orders.map((o) => (
-            <tr key={o.id} className={o.status === 'cancelled' ? 'opacity-50' : undefined}>
+            <tr
+              key={o.id}
+              className={cx(o.status === 'cancelled' && 'opacity-50', isCourseOrder(o) && 'cursor-pointer')}
+              onClick={isCourseOrder(o) ? () => setCourseId(o.id) : undefined}
+            >
               <td className="text-slate-400 tabular-nums">{o.no}</td>
               {showDate && <td className="whitespace-nowrap tabular-nums">{fmtDate(o.createdAt)}</td>}
               <td>
@@ -167,12 +167,13 @@ export function OrdersList({ orders, showDate }: { orders: Order[]; showDate?: b
                 )}
               </td>
               <td>
-                <ResultCell o={o} />
+                <ResultCell o={o} onOpenCourse={() => setCourseId(o.id)} />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      <CourseModal order={orders.find((o) => o.id === courseId)} onClose={() => setCourseId(undefined)} />
     </div>
   )
 }
