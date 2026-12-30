@@ -34,6 +34,8 @@ export function CheckoutForm({ co }: { co: Checkout }) {
       split: balanceSplit({ ...s.split, [m]: v.replace(/\D/g, '') }, m, net),
     })
   const left = net - co.splitSum
+  // oldindan to'lov hisobni yopgan: ortiqchasi qaytariladi yoki hech narsa olinmaydi
+  const covered = co.prepaid > 0 && net <= 0
 
   const reasons = [
     tr('Doimiy mijoz', 'Постоянный клиент'),
@@ -46,10 +48,10 @@ export function CheckoutForm({ co }: { co: Checkout }) {
   return (
     <div className="space-y-4">
       {/* usul */}
-      <div>
-        <div className="label">{tr("To'lov usuli", 'Способ оплаты')}</div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {METHODS.map((m) => {
+      <div className={cx(covered && net === 0 && 'hidden')}>
+        <div className="label">{covered ? tr('Qaytarish usuli', 'Способ возврата') : tr("To'lov usuli", 'Способ оплаты')}</div>
+        <div className={cx('grid gap-2', covered ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4')}>
+          {(covered ? PAY_METHODS : METHODS).map((m) => {
             const Icon = PAY_ICONS[m]
             const on = s.method === m
             return (
@@ -183,7 +185,7 @@ export function CheckoutForm({ co }: { co: Checkout }) {
   )
 }
 
-/** Jami / chegirma / to'lanadi. */
+/** Jami / chegirma / oldindan to'langan / to'lanadi (yoki bemorga qaytariladi). */
 export function CheckoutTotals({ co, className }: { co: Checkout; className?: string }) {
   const tr = useTr()
   return (
@@ -194,9 +196,14 @@ export function CheckoutTotals({ co, className }: { co: Checkout; className?: st
           <span className="ml-2 font-semibold text-amber-700">−{fmtMoney(co.discount)}</span>
         </div>
       )}
-      <div className="text-xs text-slate-500">{tr("To'lanadi", 'К оплате')}</div>
-      <div className="text-3xl font-bold text-brand-900 tabular-nums">
-        {fmtMoney(co.net)} <span className="text-base font-semibold text-slate-500">{tr("so'm", 'сум')}</span>
+      {co.prepaid > 0 && (
+        <div className="text-[13px] text-slate-600 tabular-nums">
+          {fmtMoney(co.subtotal - co.discount)} − {fmtMoney(co.prepaid)} <span className="text-slate-400">({tr("oldindan to'langan", 'предоплата')})</span>
+        </div>
+      )}
+      <div className={cx('text-xs', co.net < 0 ? 'font-semibold text-rose-600' : 'text-slate-500')}>{co.net < 0 ? tr('Bemorga qaytariladi', 'Вернуть пациенту') : tr("To'lanadi", 'К оплате')}</div>
+      <div className={cx('text-3xl font-bold tabular-nums', co.net < 0 ? 'text-rose-700' : 'text-brand-900')}>
+        {fmtMoney(Math.abs(co.net))} <span className="text-base font-semibold text-slate-500">{tr("so'm", 'сум')}</span>
       </div>
     </div>
   )

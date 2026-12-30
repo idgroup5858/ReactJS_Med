@@ -3,7 +3,7 @@ import { currentBed, tasksForDate, taskStats, type TaskStats } from '@/domain/cl
 import { categoryLabel, PAY_METHODS } from '@/domain/labels'
 import { addDays, dateOf, diffDays, nowMs, todayISO } from '@/domain/dates'
 import { PATIENT_SOURCES } from '@/domain/inputs'
-import { paymentTenders } from '@/domain/payments'
+import { isDeposit, paymentTenders } from '@/domain/payments'
 import { groupBySourceNote } from '@/domain/sources'
 import type {
   Db,
@@ -53,15 +53,19 @@ const sum = <T>(list: T[], f: (x: T) => number): number => list.reduce((s, x) =>
 
 // ─────────────────────────── tushum ───────────────────────────
 
-/** Tushum bo'limlari: vrach ko'rigi, xizmat toifalari (admin qo'shganlari ham), palata. */
-export type RevenueKey = 'consult' | ServiceCategory | 'room'
+/**
+ * Tushum bo'limlari: vrach ko'rigi, xizmat toifalari (admin qo'shganlari ham), palata va statsionar oldindan to'lovi
+ * (olingan kuni +, yakuniy hisobda ishlar yozilganda − — bo'limlar yig'indisi doim kassaga tushgan pulga teng).
+ */
+export type RevenueKey = 'consult' | ServiceCategory | 'room' | 'deposit'
 export function revenueKeys(db: Db): RevenueKey[] {
-  return ['consult', ...categoryOrder(db), 'room']
+  return ['consult', ...categoryOrder(db), 'room', 'deposit']
 }
 
 export function revenueKeyLabel(tr: Tr, key: RevenueKey): string {
   if (key === 'consult') return tr("Vrach ko'rigi", 'Приём врача')
   if (key === 'room') return tr('Palata (statsionar)', 'Палата (стационар)')
+  if (key === 'deposit') return tr("Oldindan to'lov (statsionar)", 'Предоплата (стационар)')
   return categoryLabel(tr, key)
 }
 
@@ -110,7 +114,7 @@ export function revenueByCategory(db: Db, p: Period): { key: RevenueKey; amount:
   const acc = new Map<RevenueKey, { amount: number; lines: number }>(keys.map((k) => [k, { amount: 0, lines: 0 }]))
   for (const pay of paymentsIn(db, p))
     for (const line of pay.lines) {
-      const key: RevenueKey = line.kind === 'visit' ? 'consult' : line.kind === 'room' ? 'room' : (orderCat.get(line.refId) ?? 'lab')
+      const key: RevenueKey = line.kind === 'visit' ? 'consult' : line.kind === 'room' || line.kind === 'deposit' ? line.kind : (orderCat.get(line.refId) ?? 'lab')
       const cur = acc.get(key) ?? { amount: 0, lines: 0 }
       cur.amount += line.amount
       cur.lines += 1
@@ -451,14 +455,14 @@ export interface FeedItem {
   amount?: number
   method?: PaymentMethod
   staffId?: ID
-  /** to'lov statsionar hisob-kitobimi */
-  stay?: boolean
+  /** statsionar to'lovi: yakuniy hisob-kitob yoki oldindan to'lov */
+  stay?: 'settlement' | 'deposit'
 }
 
 export function recentFeed(db: Db, limit = 8): FeedItem[] {
   const items: FeedItem[] = []
   for (const pay of db.payments)
-    items.push({ id: pay.id, at: pay.createdAt, kind: 'payment', patientId: pay.patientId, amount: pay.amount, method: pay.method, staffId: pay.cashierId, stay: !!pay.stayId })
+    items.push({ id: pay.id, at: pay.createdAt, kind: 'payment', patientId: pay.patientId, amount: pay.amount, method: pay.method, staffId: pay.cashierId, stay: isDeposit(pay) ? 'deposit' : pay.stayId ? 'settlement' : undefined })
   for (const s of db.stays) {
     items.push({ id: `${s.id}.in`, at: s.admittedAt, kind: 'admit', patientId: s.patientId, staffId: s.doctorId })
     if (s.dischargedAt) items.push({ id: `${s.id}.out`, at: s.dischargedAt, kind: 'discharge', patientId: s.patientId, staffId: s.doctorId })

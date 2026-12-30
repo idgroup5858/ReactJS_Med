@@ -21,7 +21,7 @@ export function itemsTotal(services: Service[], items: OrderItemInput[]): number
   }, 0)
 }
 
-function Stepper({ value, onChange, min = 1, max = 30, suffix }: { value: number; onChange: (v: number) => void; min?: number; max?: number; suffix: string }) {
+export function Stepper({ value, onChange, min = 1, max = 30, suffix }: { value: number; onChange: (v: number) => void; min?: number; max?: number; suffix: string }) {
   return (
     <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white">
       <button type="button" className="grid size-7 cursor-pointer place-items-center text-slate-500 hover:text-brand-600" onClick={() => onChange(Math.max(min, value - 1))}>

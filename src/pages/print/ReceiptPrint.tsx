@@ -4,7 +4,7 @@ import { Cut, Row, ThermalPage } from '@/components/print/ThermalPage'
 import { useDb } from '@/data/db'
 import { fmtDateTime, fmtMoney, patientName, shortName } from '@/domain/format'
 import { payMethodLabel } from '@/domain/labels'
-import { paymentTenders } from '@/domain/payments'
+import { isDeposit, paymentTenders } from '@/domain/payments'
 import { useLoc, useTr } from '@/i18n'
 
 /** To'lov cheki (kassa) — 80 mm termal chek printer uchun. */
@@ -34,6 +34,7 @@ export default function ReceiptPrint() {
     return v ? [{ v, d: db.staff.find((x) => x.id === v.doctorId) }] : []
   })
   const tenders = paymentTenders(payment)
+  const refund = payment.amount < 0
   const subtotal = payment.subtotal ?? payment.amount + (payment.discount?.amount ?? 0)
 
   return (
@@ -53,7 +54,7 @@ export default function ReceiptPrint() {
       <Cut />
       <div className="text-center">
         <div className="text-[14px] font-extrabold tracking-wide uppercase">
-          {tr("To'lov cheki", 'Чек оплаты')} № {payment.no}
+          {refund ? tr('Qaytarish cheki', 'Чек возврата') : tr("To'lov cheki", 'Чек оплаты')} № {payment.no}
         </div>
         <div className="text-[11px] tabular-nums">{fmtDateTime(payment.createdAt)}</div>
       </div>
@@ -91,8 +92,8 @@ export default function ReceiptPrint() {
       )}
       <Row
         className="border-y-2 border-black py-1 text-[15px] font-extrabold"
-        label={tr("JAMI TO'LANDI", 'ИТОГО ОПЛАЧЕНО')}
-        value={`${fmtMoney(payment.amount)} ${tr("so'm", 'сум')}`}
+        label={refund ? tr('BEMORGA QAYTARILDI', 'ВОЗВРАЩЕНО ПАЦИЕНТУ') : tr("JAMI TO'LANDI", 'ИТОГО ОПЛАЧЕНО')}
+        value={`${fmtMoney(Math.abs(payment.amount))} ${tr("so'm", 'сум')}`}
       />
 
       {/* to'lov usuli */}
@@ -107,9 +108,14 @@ export default function ReceiptPrint() {
             ))}
           </>
         ) : (
-          <Row label={tr("To'lov usuli", 'Способ оплаты')} value={<b>{payMethodLabel(tr, payment.method)}</b>} />
+          <Row label={refund ? tr('Qaytarish usuli', 'Способ возврата') : tr("To'lov usuli", 'Способ оплаты')} value={<b>{payMethodLabel(tr, payment.method)}</b>} />
         )}
       </div>
+      {isDeposit(payment) && !refund && (
+        <div className="mt-1.5 text-center text-[10.5px] leading-tight">
+          {tr('Bu summa statsionardan chiqishdagi yakuniy hisobdan ayiriladi. Chekni saqlang.', 'Эта сумма вычитается из итогового счёта при выписке. Сохраните чек.')}
+        </div>
+      )}
 
       {/* navbat raqami — vrach ko'rigi uchun */}
       {doctors.length > 0 && (

@@ -1,7 +1,9 @@
-import { ClipboardPlus, FlaskConical, MapPin, Send, Stethoscope } from 'lucide-react'
+import { ClipboardPlus, FlaskConical, MapPin, Pencil, Send, Stethoscope, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { useMe } from '@/app/session'
-import { CourseModal, CourseProgress, isCourseOrder } from '@/components/domain/CourseView'
+import { canCancelStayOrder, canEditCourse, useCancelOrder } from '@/components/domain/courseActions'
+import { CourseEditModal } from '@/components/domain/CourseEditModal'
+import { CourseModal, CourseProgress, StoppedBadge } from '@/components/domain/CourseView'
 import { ResultActions } from '@/components/domain/ResultView'
 import { OrderStatusBadge } from '@/components/domain/StatusBadge'
 import { ServicePicker, itemsTotal } from '@/components/domain/ServicePicker'
@@ -11,7 +13,7 @@ import { cx } from '@/components/ui/cx'
 import { Modal } from '@/components/ui/Modal'
 import { createOrders, type OrderItemInput } from '@/data/actions'
 import { useDb } from '@/data/db'
-import { findStaff, orderQtySuffix } from '@/domain/clinic'
+import { findStaff, isCourseOrder, orderQtySuffix } from '@/domain/clinic'
 import { ageYears } from '@/domain/dates'
 import { fmtDate, fmtSum, shortName } from '@/domain/format'
 import { categoryLabel } from '@/domain/labels'
@@ -106,9 +108,18 @@ export function OrderModal({
   )
 }
 
-/** Natija havolasi (laboratoriya / UZI-EKG xulosasi) yoki fizio / massaj kursining borishi. */
+/** Natija havolasi (laboratoriya / UZI-EKG xulosasi), kursning borishi yoki (hali qilinmagan statsionar tekshiruvi) bekor qilish. */
 function ResultCell({ o, onOpenCourse }: { o: Order; onOpenCourse: () => void }) {
+  const tr = useTr()
+  const { role } = useMe()
+  const { busy, cancel } = useCancelOrder()
   if (isCourseOrder(o)) return <CourseProgress order={o} onOpen={onOpenCourse} />
+  if (canCancelStayOrder(o, role))
+    return (
+      <Button size="sm" variant="ghost" icon={XCircle} loading={busy} className="-ml-2.5" onClick={() => void cancel(o)}>
+        {tr('Bekor qilish', 'Отменить')}
+      </Button>
+    )
   if (o.status !== 'done') return <span className="text-xs text-slate-400">—</span>
   return <ResultActions order={o} className="-ml-2 whitespace-nowrap" />
 }
@@ -117,8 +128,11 @@ function ResultCell({ o, onOpenCourse }: { o: Order; onOpenCourse: () => void })
 export function OrdersList({ orders, showDate }: { orders: Order[]; showDate?: boolean }) {
   const tr = useTr()
   const loc = useLoc()
+  const { role } = useMe()
   // id saqlanadi (yo'llanmaning o'zi emas): oyna ochiq turganda belgilangan seans ham darhol ko'rinadi
   const [courseId, setCourseId] = useState<ID>()
+  const [editId, setEditId] = useState<ID>()
+  const editing = orders.find((o) => o.id === editId)
   if (!orders.length) return <div className="py-6 text-center text-sm text-slate-400">{tr("Yo'llanma berilmagan", 'Направлений нет')}</div>
   return (
     <div className="overflow-x-auto">
@@ -146,6 +160,20 @@ export function OrdersList({ orders, showDate }: { orders: Order[]; showDate?: b
                 <div className="font-medium text-slate-800">
                   {loc(o.title)}
                   <span className="text-slate-400">{tr(orderQtySuffix(o, 'uz'), orderQtySuffix(o, 'ru'))}</span>
+                  {canEditCourse(o, role) && (
+                    <button
+                      type="button"
+                      title={tr('Tahrirlash', 'Изменить')}
+                      aria-label={tr('Tahrirlash', 'Изменить')}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setEditId(o.id)
+                      }}
+                      className="ml-1 inline-grid size-6 cursor-pointer place-items-center rounded-md align-middle text-slate-400 hover:bg-sky-soft hover:text-brand-600"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                  )}
                 </div>
                 <div className="text-[11px] text-slate-400">{categoryLabel(tr, o.category)}</div>
                 {o.note && (
@@ -157,6 +185,11 @@ export function OrdersList({ orders, showDate }: { orders: Order[]; showDate?: b
               </td>
               <td>
                 <OrderStatusBadge status={o.status} />
+                {o.stopped && (
+                  <div className="mt-1">
+                    <StoppedBadge order={o} />
+                  </div>
+                )}
               </td>
               <td className="text-right whitespace-nowrap tabular-nums">
                 {fmtSum(o.total)}
@@ -173,7 +206,15 @@ export function OrdersList({ orders, showDate }: { orders: Order[]; showDate?: b
           ))}
         </tbody>
       </table>
-      <CourseModal order={orders.find((o) => o.id === courseId)} onClose={() => setCourseId(undefined)} />
+      <CourseModal
+        order={orders.find((o) => o.id === courseId)}
+        onClose={() => setCourseId(undefined)}
+        onEdit={() => {
+          setEditId(courseId)
+          setCourseId(undefined)
+        }}
+      />
+      {editing && <CourseEditModal key={editing.id} order={editing} onClose={() => setEditId(undefined)} />}
     </div>
   )
 }

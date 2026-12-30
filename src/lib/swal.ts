@@ -10,14 +10,15 @@ function appSwal() {
   })
 }
 
-/** Tasdiqlash oynasi: "Ha" bosilsa true. */
-export async function confirmDialog(title: string, text?: string, confirmText?: string, danger = false): Promise<boolean> {
+/** Tasdiqlash oynasi: "Ha" bosilsa true. [cancelText] — amalning o'zi "bekor qilish" bo'lsa: ikki tugma bir xil o'qilmasin. */
+export async function confirmDialog(title: string, text?: string, confirmText?: string, danger = false, cancelText?: string): Promise<boolean> {
   const result = await appSwal().fire({
     icon: danger ? 'warning' : 'question',
     title,
     text,
     showCancelButton: true,
     confirmButtonText: confirmText ?? trNow('Tasdiqlash', 'Подтвердить'),
+    ...(cancelText && { cancelButtonText: cancelText }),
   })
   return result.isConfirmed
 }

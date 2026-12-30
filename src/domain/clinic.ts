@@ -1,5 +1,6 @@
 import { categoryOrder } from './categories'
 import { addDays, atTime, dateOf, daysInMonth, diffDays, nowMs, toISODate, todayISO } from './dates'
+import type { EditOrderInput } from './inputs'
 import type {
   BedSegment,
   CategoryPercents,
@@ -19,6 +20,7 @@ import type {
   Role,
   Room,
   RoomType,
+  Service,
   ServiceCategory,
   Staff,
   Stay,
@@ -59,6 +61,96 @@ export function orderQtySuffix(o: Pick<Order, 'qty' | 'units' | 'category'>, lan
 }
 
 // ─────────────────────────── qayta ko'rik ───────────────────────────
+
+// ─────────────────────────── fizioterapiya / massaj kursi ───────────────────────────
+
+/** Fizioterapiya yoki massaj kursi: seanslar bilan o'tadi, vrach tahrirlaydi, muddatidan oldin tugatish mumkin. */
+export function isCourseOrder(o: Pick<Order, 'category'>): boolean {
+  return o.category === 'physio' || o.category === 'massage'
+}
+
+/** Tugallanmagan (navbatda yoki davom etayotgan) kurs. */
+export function isOpenCourse(o: Pick<Order, 'category' | 'status'>): boolean {
+  return isCourseOrder(o) && (o.status === 'queued' || o.status === 'in_progress')
+}
+
+/**
+ * Bekor qilsa bo'ladimi: to'lanmagan ambulator yo'llanma yoki hali boshlanmagan statsionar yo'llanmasi. Ijrochi ishni
+ * boshlagan (yoki seans o'tgan) bo'lsa — bo'lmaydi.
+ */
+export function canCancelOrder(o: Order): boolean {
+  if (o.paid) return false
+  return o.status === 'unpaid' || (o.billing === 'stay' && o.status === 'queued' && !o.sessions?.length)
+}
+
+const orderTotal = (o: Pick<Order, 'unitPrice' | 'units' | 'qty'>) => o.unitPrice * (o.units ?? 1) * o.qty
+
+/** Seanslar soniga qarab holat (to'lanmagan yo'llanma — o'z holida). */
+function withCourseStatus(o: Order, at: ISODateTime): Order {
+  if (o.status === 'unpaid') return o
+  const held = o.sessions?.length ?? 0
+  if (held >= o.qty) return { ...o, status: 'done', doneAt: o.doneAt ?? at }
+  return { ...o, status: held ? 'in_progress' : 'queued', doneAt: undefined }
+}
+
+/**
+ * Kursni muddatidan oldin tugatish. To'lanmagan bo'lsa — faqat o'tkazilgan seanslar uchun hisoblanadi (birortasi ham
+ * o'tmagan bo'lsa — bekor qilinadi). To'langan bo'lsa — faqat ro'yxatdan chiqadi, summa o'zgarmaydi.
+ */
+export function stopCourse(o: Order, by: ID, at: ISODateTime): Order {
+  const stopped = { at, by, qty: o.qty }
+  const held = o.sessions?.length ?? 0
+  if (o.paid) return { ...o, status: 'done', doneAt: at, stopped }
+  if (!held) return { ...o, status: 'cancelled', stopped }
+  return { ...o, qty: held, total: orderTotal({ ...o, qty: held }), status: 'done', doneAt: at, stopped }
+}
+
+/** Xato tugatilgan kursni qayta ochish — rejadagi seanslar soni va summasi bilan. */
+export function resumeCourse(o: Order, at: ISODateTime): Order {
+  if (!o.stopped) return o
+  const back = { ...o, qty: o.stopped.qty, stopped: undefined }
+  return withCourseStatus({ ...back, status: 'queued', total: o.paid ? o.total : orderTotal(back) }, at)
+}
+
+/**
+ * Qayta ochsa bo'ladimi: tugatilganda summasi kamaygan (yoki bekor bo'lgan) kurs hisob-kitobdan keyin ochilmaydi —
+ * qolgan seanslar uchun pul olinmagan.
+ */
+export function canResumeCourse(o: Order, stay: Pick<Stay, 'settled'> | undefined): boolean {
+  if (!o.stopped) return false
+  return o.paid ? o.qty === o.stopped.qty : !stay?.settled
+}
+
+export type CourseEditProblem = 'closed' | 'stopped' | 'paid' | 'sessions' | 'service'
+
+/**
+ * Kursni tahrirlash (forma ham, server ham shu qoida bilan): seanslar soni (o'tganidan kam emas), birlik, soha;
+ * muolaja turi — faqat hali seans o'tmagan bo'lsa (narxi — yangi xizmatniki). To'langan kursda faqat soha o'zgaradi.
+ */
+export function editCourse(services: Service[], o: Order, input: EditOrderInput, at: ISODateTime): { order: Order } | { problem: CourseEditProblem } {
+  if (o.stopped) return { problem: 'stopped' }
+  if (o.status === 'cancelled') return { problem: 'closed' }
+  const next: Order = { ...o }
+  if (input.note !== undefined) next.note = input.note.trim() || undefined
+  if (input.serviceId !== undefined && input.serviceId !== o.serviceId) {
+    const service = services.find((s) => s.id === input.serviceId)
+    if (!service?.active || !isCourseOrder(service)) return { problem: 'service' }
+    if (o.sessions?.length) return { problem: 'sessions' }
+    next.serviceId = service.id
+    next.category = service.category
+    next.title = { ...service.name }
+    next.unitPrice = service.price
+    next.units = service.perUnit ? (o.units ?? 1) : undefined
+  }
+  if (input.qty !== undefined) next.qty = input.qty
+  if (input.units !== undefined && next.units !== undefined) next.units = input.units
+  if (next.qty < (o.sessions?.length ?? 0)) return { problem: 'sessions' }
+  const same = next.serviceId === o.serviceId && next.qty === o.qty && next.units === o.units
+  if (same) return { order: next }
+  if (o.paid) return { problem: 'paid' }
+  next.total = orderTotal(next)
+  return { order: withCourseStatus(next, at) }
+}
 
 export interface FollowUpInfo {
   free: boolean
@@ -611,6 +703,8 @@ export interface ShareItem {
 }
 
 function lineEarners(db: Db, line: PaymentLine): { staffId: ID; basis: ShareBasis; category?: ServiceCategory }[] {
+  // oldindan to'lov — ulushsiz: ulush yakuniy hisobdagi palata va xizmat qatorlaridan
+  if (line.kind === 'deposit') return []
   if (line.kind === 'visit') {
     const v = db.visits.find((x) => x.id === line.refId)
     return v ? [{ staffId: v.doctorId, basis: 'consult' }] : []

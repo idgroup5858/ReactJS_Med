@@ -9,6 +9,9 @@ import {
   type AdmitInput,
   type CatalogKey,
   type ChangePasswordInput,
+  type DepositInput,
+  type DischargeInput,
+  type EditOrderInput,
   type EquipmentInput,
   type ExpenseInput,
   type FixTaskMarkInput,
@@ -30,7 +33,6 @@ import type { CheckoutInput } from '@/domain/payments'
 import type {
   CategoryPercents,
   Db,
-  Diagnosis,
   Equipment,
   Expense,
   ID,
@@ -48,7 +50,6 @@ import type {
   StockItem,
   StockMove,
   Stay,
-  StayOutcome,
   TaskMark,
   TaskStatus,
   Visit,
@@ -134,6 +135,21 @@ export async function cancelOrder(id: ID): Promise<void> {
   await post(`/orders/${seg(id)}/cancel`)
 }
 
+/** Fizio / massaj kursini tahrirlash (faqat o'zgargan maydonlar; bo'sh izoh — o'chiriladi). */
+export async function editOrder(id: ID, value: EditOrderInput): Promise<void> {
+  await patch<Order>(`/orders/${seg(id)}`, value)
+}
+
+/** Kursni muddatidan oldin tugatish: to'lanmagan bo'lsa — faqat o'tgan seanslar hisoblanadi. */
+export async function stopOrder(id: ID): Promise<void> {
+  await post<Order>(`/orders/${seg(id)}/stop`)
+}
+
+/** Xato tugatilgan kursni qayta ochish. */
+export async function resumeOrder(id: ID): Promise<void> {
+  await post<Order>(`/orders/${seg(id)}/resume`)
+}
+
 export async function startOrder(id: ID, _executorId?: ID): Promise<void> {
   await post<Order>(`/orders/${seg(id)}/start`)
 }
@@ -171,9 +187,22 @@ export function pay(input: { patientId: ID; visitIds: ID[]; orderIds: ID[]; chec
   return post<Payment>('/payments', { patientId: input.patientId, visitIds: input.visitIds, orderIds: input.orderIds, checkout: input.checkout })
 }
 
-/** Statsionardan chiqishdagi yakuniy hisob-kitob (palata + statsionar hisobidagi xizmatlar). */
-export function settleStay(input: { stayId: ID; checkout: CheckoutInput; by?: ID }): Promise<Payment> {
-  return post<Payment>(`/stays/${seg(input.stayId)}/settle`, { checkout: input.checkout })
+/**
+ * Statsionardan chiqishdagi yakuniy hisob-kitob (palata + xizmatlar − oldindan to'lov). [due] — ekrandagi yakuniy summa
+ * (manfiy — bemorga qaytariladi): serverdagidan farq qilsa — `stale`.
+ */
+export function settleStay(input: { stayId: ID; checkout: CheckoutInput; due: number }): Promise<Payment> {
+  return post<Payment>(`/stays/${seg(input.stayId)}/settle`, { checkout: input.checkout, due: input.due })
+}
+
+/** Statsionar bemordan oldindan to'lov — yakuniy hisobda ayiriladi. */
+export function addDeposit(stayId: ID, input: DepositInput): Promise<Payment> {
+  return post<Payment>(`/stays/${seg(stayId)}/deposits`, input)
+}
+
+/** Xato kiritilgan oldindan to'lovni bekor qilish (qaytarilgan chek yoziladi). */
+export function cancelDeposit(stayId: ID, paymentId: ID): Promise<Payment> {
+  return post<Payment>(`/stays/${seg(stayId)}/deposits/${seg(paymentId)}/cancel`)
 }
 
 // ─────────────────────────── statsionar ───────────────────────────
@@ -207,8 +236,11 @@ export async function removeStayNote(stayId: ID, kind: 'diary' | 'exams', noteId
   await del<Stay>(`/stays/${seg(stayId)}/${kind}/${seg(noteId)}`)
 }
 
-/** Chiqarish (vrach): yakuniy tashxis va natija; faol tayinlovlar to'xtatiladi. To'lov — kassada (settleStay). */
-export async function discharge(stayId: ID, input: { finalDiagnosis: Diagnosis[]; outcome: StayOutcome }): Promise<void> {
+/**
+ * Chiqarish (vrach): yakuniy tashxis va natija; faol tayinlovlar to'xtatiladi, `stopOrders` dagi fizio / massaj kurslari
+ * tugatiladi (qolganlariga bemor qatnaydi), `cancelOrders` dagi boshlanmagan tekshiruvlar bekor bo'ladi. To'lov — kassada (settleStay).
+ */
+export async function discharge(stayId: ID, input: DischargeInput): Promise<void> {
   await post<Stay>(`/stays/${seg(stayId)}/discharge`, input)
 }
 

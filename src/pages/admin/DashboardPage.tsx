@@ -356,7 +356,7 @@ export default function DashboardPage() {
                     ? {
                         icon: Wallet,
                         chip: 'bg-brand-50 text-brand-600',
-                        text: `${f.stay ? tr('Statsionar hisob-kitobi', 'Расчёт за стационар') : tr("To'lov", 'Оплата')} · ${payMethodLabel(tr, f.method!)}`,
+                        text: `${f.stay === 'deposit' ? tr("Statsionar oldindan to'lovi", 'Предоплата за стационар') : f.stay ? tr('Statsionar hisob-kitobi', 'Расчёт за стационар') : tr("To'lov", 'Оплата')} · ${payMethodLabel(tr, f.method!)}`,
                       }
                     : f.kind === 'admit'
                       ? { icon: LogIn, chip: 'bg-aqua-50 text-aqua-700', text: `${tr('Statsionarga yotqizildi', 'Госпитализирован(а)')} · ${staffName(staff)}` }

@@ -37,11 +37,12 @@ import { EmptyState, InfoRow, Progress, StatTile } from '@/components/ui/misc'
 import { cx } from '@/components/ui/cx'
 import { addDiary, addStayExam, discharge, editStayNote, removeStayNote } from '@/data/actions'
 import { useDb } from '@/data/db'
-import { stayBill, stayDays, stayLocation, taskStats, tasksForDate } from '@/domain/clinic'
-import { todayISO } from '@/domain/dates'
+import { canCancelOrder, isCourseOrder, isOpenCourse, orderQtySuffix, stayBill, stayDays, stayLocation, stopCourse, taskStats, tasksForDate } from '@/domain/clinic'
+import { nowISO, todayISO } from '@/domain/dates'
 import { fmtDate, fmtDateTime, fmtSum, fmtTime, shortName } from '@/domain/format'
 import { OUTCOMES, categoryLabel, diagnosisKindLabel, outcomeLabel, routeDoneLabel, taskStatusLabel, transportLabel } from '@/domain/labels'
-import type { Diagnosis, Stay, StayNote, StayOutcome } from '@/domain/types'
+import { stayPrepaid } from '@/domain/payments'
+import type { Diagnosis, ID, Stay, StayNote, StayOutcome } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { confirmDialog, toast } from '@/lib/swal'
@@ -99,6 +100,8 @@ function StayView({ stay }: { stay: Stay }) {
   const todayTasks = tasksForDate(db, today, now, stay.id)
   const ts = taskStats(todayTasks)
   const orders = db.orders.filter((o) => o.stayId === stay.id).sort((a, b) => b.no - a.no)
+  const billTotal = stayBill(db, stay).total
+  const prepaid = stayPrepaid(db, stay.id)
   const rxCount = db.prescriptions.filter((r) => r.stayId === stay.id && r.status === 'active').length
 
   if (!patient) return <EmptyState icon={BedDouble} title={tr('Bemor topilmadi', 'Пациент не найден')} />
@@ -197,7 +200,13 @@ function StayView({ stay }: { stay: Stay }) {
         <StatTile label={tr('Faol tayinlovlar', 'Активные назначения')} value={rxCount} icon={ClipboardList} />
         <StatTile label={tr('Bugun bajarildi', 'Выполнено сегодня')} value={`${ts.done}/${ts.total}`} icon={CalendarCheck} accent="aqua" hint={<Progress value={ts.done + ts.refused + ts.skipped} max={Math.max(1, ts.total)} className="mt-1" />} />
         <StatTile label={tr("Vaqti o'tgan", 'Просрочено')} value={ts.overdue} icon={ListChecks} accent={ts.overdue ? 'red' : 'navy'} />
-        <StatTile label={tr('Joriy hisob', 'Текущий счёт')} value={fmtSum(stayBill(db, stay).total)} icon={Receipt} accent="amber" />
+        <StatTile
+          label={tr('Joriy hisob', 'Текущий счёт')}
+          value={fmtSum(billTotal)}
+          hint={prepaid ? tr(`oldindan to'langan: ${fmtSum(prepaid)}`, `предоплата: ${fmtSum(prepaid)}`) : undefined}
+          icon={Receipt}
+          accent="amber"
+        />
       </div>
 
       <Card>
@@ -394,6 +403,8 @@ function BillPreview({ stay }: { stay: Stay }) {
   const loc = useLoc()
   const db = useDb()
   const bill = stayBill(db, stay)
+  const prepaid = stayPrepaid(db, stay.id)
+  const due = bill.total - prepaid
   return (
     <div className="space-y-4">
       <div className="overflow-x-auto">
@@ -450,6 +461,17 @@ function BillPreview({ stay }: { stay: Stay }) {
             {stay.status === 'active' ? tr(`Bugungi holatga (${bill.days} kun)`, `На сегодня (${bill.days} дн.)`) : tr(`Jami (${bill.days} kun)`, `Итого (${bill.days} дн.)`)}
           </div>
           <div className="text-2xl font-bold tabular-nums">{fmtSum(bill.total)}</div>
+          {prepaid > 0 && (
+            <div className="text-sm tabular-nums opacity-90">
+              {tr("Oldindan to'langan", 'Предоплата')}: {fmtSum(prepaid)}
+              {!stay.settled && (
+                <>
+                  {' · '}
+                  {due >= 0 ? tr("to'lashi kerak", 'к оплате') : tr('qaytariladi', 'к возврату')}: <b>{fmtSum(Math.abs(due))}</b>
+                </>
+              )}
+            </div>
+          )}
         </div>
         <Button variant="secondary" icon={FileText} onClick={() => window.open(`/print/stay-bill/${stay.id}`, '_blank')}>
           {tr('Hisobni chop etish', 'Печать счёта')}
@@ -460,26 +482,56 @@ function BillPreview({ stay }: { stay: Stay }) {
   )
 }
 
+/** Tugallanmagan kurs bo'yicha tanlov: bemor uydan qatnab oladi yoki kurs shu yerda tugatiladi. */
+type CourseChoice = 'attend' | 'stop'
+type ExamChoice = 'later' | 'cancel'
+
 function DischargeModal({ stay, onClose, onDone }: { stay: Stay; onClose: () => void; onDone: () => void }) {
   const tr = useTr()
+  const loc = useLoc()
   const db = useDb()
+  const me = useMe()
   const [finalDiagnosis, setFinal] = useState<Diagnosis[]>(stay.finalDiagnosis ?? stay.admissionDiagnosis)
   const [outcome, setOutcome] = useState<StayOutcome>('improved')
   const [busy, run] = useBusy()
-  const bill = stayBill(db, stay)
+  const [choice, setChoice] = useState<Record<ID, CourseChoice>>({})
+  const courses = db.orders.filter((o) => o.stayId === stay.id && isOpenCourse(o)).sort((a, b) => a.no - b.no)
+  // buyurilgan, lekin bajarilmagan tekshiruvlar; ijrochi boshlagani bekor qilinmaydi — faqat ko'rsatiladi
+  const [examChoice, setExamChoice] = useState<Record<ID, ExamChoice>>({})
+  const exams = db.orders
+    .filter((o) => o.stayId === stay.id && !isCourseOrder(o) && (o.status === 'queued' || o.status === 'in_progress'))
+    .sort((a, b) => a.no - b.no)
+  const dropped = exams.filter((o) => canCancelOrder(o) && examChoice[o.id] === 'cancel')
+  const undecidedExams = exams.filter((o) => canCancelOrder(o) && !examChoice[o.id]).length
+  const undecided = courses.filter((o) => !choice[o.id]).length
+  // tugatiladigan kurslar hisobda darhol qisqargan holda ko'rinadi (serverda ham shu qoida — `stopCourse`)
+  const stopped = new Map(courses.filter((o) => choice[o.id] === 'stop').map((o) => [o.id, stopCourse(o, me.id, nowISO())]))
+  const billed = new Map(stopped)
+  for (const o of dropped) billed.set(o.id, { ...o, status: 'cancelled' })
+  const bill = stayBill(billed.size ? { ...db, orders: db.orders.map((o) => billed.get(o.id) ?? o) } : db, stay)
+  const prepaid = stayPrepaid(db, stay.id)
   const activeRx = db.prescriptions.filter((r) => r.stayId === stay.id && r.status === 'active').length
 
   const submit = async () => {
     if (!finalDiagnosis.length) return toast(tr('Yakuniy tashxisni kiriting', 'Укажите заключительный диагноз'), 'warning')
+    if (undecided) return toast(tr('Har bir kursni tanlang: qatnab oladimi yoki tugatilsinmi', 'По каждому курсу выберите: будет ходить или завершить'), 'warning')
+    if (undecidedExams) return toast(tr('Har bir tekshiruvni tanlang: bekor qilinsinmi yoki keyin qilinadimi', 'По каждому обследованию выберите: отменить или сделать позже'), 'warning')
+    const attending = courses.length - stopped.size
+    const coursesText = courses.length
+      ? tr(`Kurslar: ${stopped.size} tasi tugatiladi, ${attending} tasiga qatnaydi. `, `Курсы: завершить — ${stopped.size}, будет ходить — ${attending}. `)
+      : ''
+    const examsText = exams.length
+      ? tr(`Tekshiruvlar: ${dropped.length} tasi bekor qilinadi, ${exams.length - dropped.length} tasi hisobda qoladi. `, `Обследования: отменить — ${dropped.length}, останется в счёте — ${exams.length - dropped.length}. `)
+      : ''
     const ok = await confirmDialog(
       tr('Bemorni chiqarasizmi?', 'Выписать пациента?'),
-      tr(`Faol tayinlovlar (${activeRx}) to'xtatiladi. Hisob: ${fmtSum(bill.total)}`, `Активные назначения (${activeRx}) будут отменены. Счёт: ${fmtSum(bill.total)}`),
+      coursesText + examsText + tr(`Faol tayinlovlar (${activeRx}) to'xtatiladi. Hisob: ${fmtSum(bill.total)}`, `Активные назначения (${activeRx}) будут отменены. Счёт: ${fmtSum(bill.total)}`),
       tr('Chiqarish', 'Выписать'),
     )
     if (!ok) return
     // oyna faqat muvaffaqiyatda yopiladi (xato bo'lsa — run oyna ko'rsatadi)
     await run(async () => {
-      await discharge(stay.id, { finalDiagnosis, outcome })
+      await discharge(stay.id, { finalDiagnosis, outcome, stopOrders: [...stopped.keys()], cancelOrders: dropped.map((o) => o.id) })
       toast(tr('Bemor chiqarildi — hisob kassaga yuborildi', 'Пациент выписан — счёт передан в кассу'))
       onClose()
       onDone()
@@ -513,6 +565,85 @@ function DischargeModal({ stay, onClose, onDone }: { stay: Stay; onClose: () => 
         <Field label={tr('Kasallik natijasi', 'Исход заболевания')} group>
           <RadioGroup<StayOutcome> variant="chips" value={outcome} options={OUTCOMES.map((o) => ({ value: o, label: outcomeLabel(tr, o) }))} onChange={setOutcome} />
         </Field>
+        {courses.length > 0 && (
+          <div>
+            <span className="label">{tr('Tugallanmagan massaj / fizioterapiya', 'Незавершённые массаж / физиотерапия')}</span>
+            <ul className="divide-y divide-slate-100 rounded-xl border border-amber-200 bg-amber-50/40">
+              {courses.map((o) => {
+                const held = o.sessions?.length ?? 0
+                const after = stopped.get(o.id)
+                const sum = after ? (after.status === 'cancelled' ? 0 : after.total) : o.total
+                return (
+                  <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
+                    <div className="min-w-0 flex-1 basis-56">
+                      <div className="text-sm font-medium text-slate-800">
+                        {loc(o.title)}
+                        <span className="text-slate-400">{tr(orderQtySuffix(o, 'uz'), orderQtySuffix(o, 'ru'))}</span>
+                      </div>
+                      <div className="text-xs text-slate-500 tabular-nums">
+                        {tr(`${held}/${o.qty} o'tdi, ${o.qty - held} ta qoldi`, `проведено ${held}/${o.qty}, осталось ${o.qty - held}`)} · {tr('hisobga', 'в счёт')}: <b>{fmtSum(sum)}</b>
+                      </div>
+                    </div>
+                    <RadioGroup<CourseChoice>
+                      variant="chips"
+                      value={choice[o.id]}
+                      options={[
+                        { value: 'attend', label: tr('Qatnab oladi', 'Будет ходить') },
+                        { value: 'stop', label: tr('Tugatilsin', 'Завершить') },
+                      ]}
+                      onChange={(v) => setChoice((cur) => ({ ...cur, [o.id]: v }))}
+                    />
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="mt-1.5 text-xs text-slate-500">
+              {tr(
+                "Qatnab oladi — chiqishda to'liq to'laydi va fizioterapiya ro'yxatida qoladi. Tugatilsin — faqat o'tgan seanslar uchun to'laydi va ro'yxatdan chiqadi.",
+                'Будет ходить — при выписке платит полностью и остаётся в списке физиотерапии. Завершить — платит только за проведённые сеансы и уходит из списка.',
+              )}
+            </div>
+          </div>
+        )}
+        {exams.length > 0 && (
+          <div>
+            <span className="label">{tr('Buyurilgan, lekin qilinmagan tekshiruvlar', 'Назначенные, но не выполненные обследования')}</span>
+            <ul className="divide-y divide-slate-100 rounded-xl border border-amber-200 bg-amber-50/40">
+              {exams.map((o) => (
+                <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
+                  <div className="min-w-0 flex-1 basis-56">
+                    <div className="text-sm font-medium text-slate-800">
+                      {loc(o.title)}
+                      <span className="text-slate-400">{tr(orderQtySuffix(o, 'uz'), orderQtySuffix(o, 'ru'))}</span>
+                    </div>
+                    <div className="text-xs text-slate-500 tabular-nums">
+                      {categoryLabel(tr, o.category)}, {fmtDate(o.createdAt)} · {tr('hisobga', 'в счёт')}: <b>{fmtSum(billed.has(o.id) ? 0 : o.total)}</b>
+                    </div>
+                  </div>
+                  {canCancelOrder(o) ? (
+                    <RadioGroup<ExamChoice>
+                      variant="chips"
+                      value={examChoice[o.id]}
+                      options={[
+                        { value: 'later', label: tr('Keyin qilinadi', 'Сделает позже') },
+                        { value: 'cancel', label: tr('Bekor qilinsin', 'Отменить') },
+                      ]}
+                      onChange={(v) => setExamChoice((cur) => ({ ...cur, [o.id]: v }))}
+                    />
+                  ) : (
+                    <span className="text-xs text-slate-500">{tr('Bajarilmoqda — hisobda qoladi', 'Выполняется — останется в счёте')}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-1.5 text-xs text-slate-500">
+              {tr(
+                "Keyin qilinadi — chiqishda to'laydi va navbatda qoladi. Bekor qilinsin — puli olinmaydi va navbatdan chiqadi.",
+                'Сделает позже — платит при выписке и остаётся в очереди. Отменить — деньги не берутся, из очереди уходит.',
+              )}
+            </div>
+          </div>
+        )}
         <div className="grid gap-2 rounded-xl bg-sky-soft/60 p-3 text-sm sm:grid-cols-3">
           <div>
             <div className="text-xs text-slate-500">{tr('Palata', 'Палата')}</div>
@@ -525,6 +656,11 @@ function DischargeModal({ stay, onClose, onDone }: { stay: Stay; onClose: () => 
           <div>
             <div className="text-xs text-slate-500">{tr('Jami', 'Итого')}</div>
             <b className="text-brand-800 tabular-nums">{fmtSum(bill.total)}</b>
+            {prepaid > 0 && (
+              <div className="text-xs text-slate-500 tabular-nums">
+                {tr("oldindan to'langan", 'предоплата')}: {fmtSum(prepaid)}
+              </div>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs text-slate-500">

@@ -412,6 +412,8 @@ export interface Order {
   protocol?: ProtocolResult
   /** fizio/massaj: o'tkazilgan seanslar (qty — rejadagi soni) */
   sessions?: { at: ISODateTime; staffId: ID; note?: string }[]
+  /** kurs muddatidan oldin tugatilgan (`stopCourse`): `qty` — rejada nechta seans bo'lgani */
+  stopped?: { at: ISODateTime; by: ID; qty: number }
 }
 
 // ─────────────────────────── to'lovlar ───────────────────────────
@@ -436,8 +438,12 @@ export interface PaymentDiscount {
 }
 
 export interface PaymentLine {
-  kind: 'visit' | 'order' | 'room'
-  /** visit / order / stay id */
+  /**
+   * deposit — statsionarning oldindan to'lovi: qabul qilinganda musbat; bekor qilinganda va yakuniy hisobda
+   * (hisobdan ayirilganda) manfiy
+   */
+  kind: 'visit' | 'order' | 'room' | 'deposit'
+  /** visit / order / stay id (oldindan to'lovni bekor qilishda — o'sha to'lov id si) */
   refId: ID
   title: LText
   /** haqiqatda to'langan (chegirma taqsimlangandan keyin) — tushum va vrach ulushi shundan */
@@ -451,7 +457,7 @@ export interface Payment {
   /** chek raqami */
   no: number
   patientId: ID
-  /** haqiqatda to'langan summa (chegirmadan keyin) */
+  /** haqiqatda to'langan summa (chegirma va oldindan to'lovdan keyin); manfiy — bemorga qaytarilgan */
   amount: number
   method: PaymentMethod
   /** aralash to'lovda vositalar bo'yicha bo'linishi (yig'indisi = amount) */
@@ -462,7 +468,7 @@ export interface Payment {
   createdAt: ISODateTime
   cashierId: ID
   lines: PaymentLine[]
-  /** statsionardan chiqishdagi yakuniy hisob-kitob */
+  /** statsionar to'lovi: yakuniy hisob-kitob yoki oldindan to'lov (`isDeposit`) */
   stayId?: ID
 }
 

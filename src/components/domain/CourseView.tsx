@@ -1,4 +1,6 @@
-import { Activity, CheckCircle2, Hand, MapPin } from 'lucide-react'
+import { Activity, CheckCircle2, CircleStop, Hand, MapPin, Pencil, RotateCcw } from 'lucide-react'
+import { useMe } from '@/app/session'
+import { canEditCourse, canReopenCourse, canStopCourse, useCourseActions } from '@/components/domain/courseActions'
 import { OrderStatusBadge } from '@/components/domain/StatusBadge'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -13,9 +15,7 @@ import { categoryLabel } from '@/domain/labels'
 import type { Order } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
 
-/** Fizioterapiya / massaj kursining borishi — yo'llagan vrach uchun, faqat ko'rish (seansni fizioterapevt belgilaydi). */
-
-export const isCourseOrder = (o: Order) => o.category === 'physio' || o.category === 'massage'
+/** Fizioterapiya / massaj kursining borishi — yo'llagan vrach uchun (seansni fizioterapevt belgilaydi). */
 
 const heldToday = (o: Order) => !!o.sessions?.some((s) => dateOf(s.at) === todayISO())
 
@@ -26,6 +26,13 @@ function TodayBadge() {
       {tr('Bugun bor', 'Сегодня был')}
     </Badge>
   )
+}
+
+/** Kurs muddatidan oldin tugatilgan (rejada nechta seans bo'lgani bilan). */
+export function StoppedBadge({ order: o }: { order: Order }) {
+  const tr = useTr()
+  if (!o.stopped) return null
+  return <Badge tone="gray">{tr(`Tugatilgan · reja ${o.stopped.qty}`, `Завершён досрочно · план ${o.stopped.qty}`)}</Badge>
 }
 
 /** Jadval katagi: seanslar soni, chiziq va oxirgi seans sanasi. Bosilsa — `onOpen` (to'liq ma'lumot oynasi). */
@@ -47,11 +54,13 @@ export function CourseProgress({ order: o, onOpen }: { order: Order; onOpen: () 
   )
 }
 
-/** Kurs haqida to'liq ma'lumot: holati, o'tgan / qolgan seanslar, har birining vaqti va kim o'tkazgani. */
-export function CourseModal({ order: o, onClose }: { order: Order | undefined; onClose: () => void }) {
+/** Kurs haqida to'liq ma'lumot: holati, o'tgan / qolgan seanslar, kim o'tkazgani; tahrirlash va tugatish tugmalari. */
+export function CourseModal({ order: o, onClose, onEdit }: { order: Order | undefined; onClose: () => void; onEdit: () => void }) {
   const tr = useTr()
   const loc = useLoc()
   const db = useDb()
+  const { role } = useMe()
+  const { busy, stop, resume } = useCourseActions()
   if (!o) return null
   const sessions = o.sessions ?? []
   const left = Math.max(0, o.qty - sessions.length)
@@ -70,14 +79,32 @@ export function CourseModal({ order: o, onClose }: { order: Order | undefined; o
       }
       subtitle={`${categoryLabel(tr, o.category)} · №${o.no}`}
       footer={
-        <Button variant="ghost" onClick={onClose}>
-          {tr('Yopish', 'Закрыть')}
-        </Button>
+        <>
+          {canStopCourse(o, role) && (
+            <Button variant="ghost" icon={CircleStop} loading={busy} onClick={() => void stop(o)} className="mr-auto text-rose-600">
+              {tr('Kursni tugatish', 'Завершить курс')}
+            </Button>
+          )}
+          {canReopenCourse(db, o, role) && (
+            <Button variant="ghost" icon={RotateCcw} loading={busy} onClick={() => void resume(o)} className="mr-auto">
+              {tr('Davom ettirish', 'Продолжить курс')}
+            </Button>
+          )}
+          <Button variant="ghost" onClick={onClose}>
+            {tr('Yopish', 'Закрыть')}
+          </Button>
+          {canEditCourse(o, role) && (
+            <Button variant="primary" icon={Pencil} onClick={onEdit}>
+              {tr('Tahrirlash', 'Изменить')}
+            </Button>
+          )}
+        </>
       }
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-1.5">
           <OrderStatusBadge status={o.status} />
+          <StoppedBadge order={o} />
           {heldToday(o) && <TodayBadge />}
         </div>
 
@@ -150,6 +177,11 @@ export function CourseModal({ order: o, onClose }: { order: Order | undefined; o
           <InfoRow label={tr('Tayinlangan', 'Назначен')}>{fmtDateTime(o.createdAt)}</InfoRow>
           <InfoRow label={tr('Boshlangan', 'Начат')}>{fmtDateTime(o.startedAt)}</InfoRow>
           <InfoRow label={tr('Tugagan', 'Завершён')}>{fmtDateTime(o.doneAt)}</InfoRow>
+          {o.stopped && (
+            <InfoRow label={tr('Muddatidan oldin tugatdi', 'Завершил досрочно')}>
+              {staffName(db.staff.find((x) => x.id === o.stopped?.by))} · {fmtDateTime(o.stopped.at)}
+            </InfoRow>
+          )}
         </div>
       </div>
     </Modal>

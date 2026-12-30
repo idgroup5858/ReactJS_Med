@@ -1,6 +1,8 @@
-import { Activity, BedDouble, CalendarCheck2, CheckCircle2, Clock, Hand, Hourglass, ListChecks, MapPin, RotateCcw, Timer, Waves } from 'lucide-react'
+import { Activity, BedDouble, CalendarCheck2, CheckCircle2, CircleStop, Clock, Hand, Hourglass, ListChecks, MapPin, RotateCcw, Timer, Waves } from 'lucide-react'
 import { useState } from 'react'
 import { useMe } from '@/app/session'
+import { canReopenCourse, useCourseActions } from '@/components/domain/courseActions'
+import { StoppedBadge } from '@/components/domain/CourseView'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardHeader } from '@/components/ui/Card'
@@ -9,6 +11,7 @@ import { EmptyState, PageHeader, SearchInput, StatTile } from '@/components/ui/m
 import { Tabs } from '@/components/ui/Tabs'
 import { addSession, undoSession } from '@/data/actions'
 import { useDb } from '@/data/db'
+import { isCourseOrder } from '@/domain/clinic'
 import { ageYears, dateOf, todayISO } from '@/domain/dates'
 import { fmtDate, fmtTime, norm, patientName, staffName } from '@/domain/format'
 import { ageLabel, sexLabel } from '@/domain/labels'
@@ -23,8 +26,6 @@ type View = 'active' | 'today' | 'done'
 /** Serverga ketayotgan amal: qaysi kursda — seans belgilash yoki oxirgisini bekor qilish. */
 type SessionAct = 'mark' | 'undo'
 
-const isCourse = (o: Order) => o.category === 'physio' || o.category === 'massage'
-
 export default function PhysioPage() {
   const tr = useTr()
   const loc = useLoc()
@@ -36,11 +37,13 @@ export default function PhysioPage() {
   const [view, setView] = useState<View>('active')
   const [q, setQ] = useState('')
   const [busy, run] = useBusy()
+  const course = useCourseActions()
   // spinner — bosilgan tugmada; so'rov davomida boshqa tugmalar o'chiq
   const [pending, setPending] = useState<{ id: ID; act: SessionAct }>()
   const pendingOf = (o: Order) => (busy && pending?.id === o.id ? pending.act : undefined)
 
-  const courses = db.orders.filter((o) => isCourse(o) && o.status !== 'cancelled' && o.status !== 'unpaid' && (kind === 'all' || o.category === kind))
+  const mine = db.orders.filter((o) => isCourseOrder(o) && (kind === 'all' || o.category === kind))
+  const courses = mine.filter((o) => o.status !== 'cancelled' && o.status !== 'unpaid')
   const active = courses.filter((o) => o.status === 'queued' || o.status === 'in_progress')
   const doneToday = (o: Order) => (o.sessions ?? []).filter((s) => dateOf(s.at) === today).length
   const todaySessions = courses
@@ -49,8 +52,10 @@ export default function PhysioPage() {
     .sort((a, b) => b.s.at.localeCompare(a.s.at))
   const waitingToday = active.filter((o) => doneToday(o) === 0)
   const month = today.slice(0, 7)
-  const finished = courses.filter((o) => o.status === 'done').sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''))
-  const finishedMonth = finished.filter((o) => o.doneAt?.startsWith(month))
+  // seans o'tmasdan tugatilgan kurs — bekor qilingan, lekin shu yerda ko'rinadi (xato bosilgan bo'lsa qayta ochiladi)
+  const endOf = (o: Order) => o.doneAt ?? o.stopped?.at ?? ''
+  const finished = mine.filter((o) => o.status === 'done' || (o.status === 'cancelled' && o.stopped)).sort((a, b) => endOf(b).localeCompare(endOf(a)))
+  const finishedMonth = finished.filter((o) => o.status === 'done' && o.doneAt?.startsWith(month))
 
   const needle = norm(q)
   const match = (o: Order) => {
@@ -145,10 +150,11 @@ export default function PhysioPage() {
                 db={db}
                 order={o}
                 todayCount={doneToday(o)}
-                busy={busy}
+                busy={busy || course.busy}
                 pending={pendingOf(o)}
                 onMark={() => void markSession(o)}
                 onUndo={() => void undo(o)}
+                onStop={() => void course.stop(o)}
               />
             ))}
           </div>
@@ -179,7 +185,7 @@ export default function PhysioPage() {
                     .filter((x) => match(x.o))
                     .map(({ o, s, n }) => {
                       const p = db.patients.find((x) => x.id === o.patientId)
-                      const isLast = n === o.sessions?.length
+                      const isLast = n === o.sessions?.length && !o.stopped
                       return (
                         <tr key={`${o.id}-${n}`}>
                           <td className="font-semibold text-brand-900 tabular-nums">{fmtTime(s.at)}</td>
@@ -238,6 +244,7 @@ export default function PhysioPage() {
                     <th>{tr('Muolaja', 'Процедура')}</th>
                     <th className="text-center">{tr('Seanslar', 'Сеансы')}</th>
                     <th>{tr('Boshlangan', 'Начат')}</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -248,7 +255,7 @@ export default function PhysioPage() {
                       const p = db.patients.find((x) => x.id === o.patientId)
                       return (
                         <tr key={o.id}>
-                          <td className="tabular-nums">{fmtDate(o.doneAt)}</td>
+                          <td className="tabular-nums">{fmtDate(endOf(o))}</td>
                           <td className="font-medium text-slate-800">{p ? patientName(p) : '—'}</td>
                           <td>
                             {loc(o.title)}
@@ -260,9 +267,19 @@ export default function PhysioPage() {
                             <AreaLine note={o.note} />
                           </td>
                           <td className="text-center tabular-nums">
-                            {o.sessions?.length ?? 0} / {o.qty}
+                            {o.sessions?.length ?? 0} / {o.stopped?.qty ?? o.qty}
+                            <div>
+                              <StoppedBadge order={o} />
+                            </div>
                           </td>
                           <td className="text-slate-500 tabular-nums">{fmtDate(o.startedAt ?? o.createdAt)}</td>
+                          <td className="text-right">
+                            {canReopenCourse(db, o, me.role) && (
+                              <Button size="xs" variant="ghost" icon={RotateCcw} disabled={course.busy} onClick={() => void course.resume(o)}>
+                                {tr('Davom ettirish', 'Продолжить')}
+                              </Button>
+                            )}
+                          </td>
                         </tr>
                       )
                     })}
@@ -298,6 +315,7 @@ function CourseCard({
   pending,
   onMark,
   onUndo,
+  onStop,
 }: {
   db: Db
   order: Order
@@ -306,6 +324,7 @@ function CourseCard({
   pending?: SessionAct
   onMark: () => void
   onUndo: () => void
+  onStop: () => void
 }) {
   const tr = useTr()
   const loc = useLoc()
@@ -313,6 +332,9 @@ function CourseCard({
   const sessions = o.sessions ?? []
   const today = todayISO()
   const place = stayPlace(db, o, tr)
+  // yotgan bemorning kursini vrach tugatadi; chiqib ketgan / ambulator bemornikini — shu yerda ham
+  const stay = o.stayId ? db.stays.find((x) => x.id === o.stayId) : undefined
+  const discharged = stay?.status === 'discharged'
   const minutes = o.category === 'massage' ? massageMinutes(db, o.units) : undefined
   const doctor = db.staff.find((s) => s.id === o.orderedBy)
   const last = sessions[sessions.length - 1]
@@ -360,7 +382,13 @@ function CourseCard({
                 {place}
               </Badge>
             )}
-            {o.billing === 'stay' && !place && <Badge tone="violet">{tr('Statsionar', 'Стационар')}</Badge>}
+            {discharged ? (
+              <Badge tone="amber" icon={BedDouble}>
+                {tr('Statsionardan chiqqan, qatnaydi', 'Выписан, ходит на процедуры')}
+              </Badge>
+            ) : (
+              o.billing === 'stay' && !place && <Badge tone="violet">{tr('Statsionar', 'Стационар')}</Badge>
+            )}
           </div>
           {o.note && (
             <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[13px] text-amber-900">
@@ -426,6 +454,11 @@ function CourseCard({
             disabled={busy}
             onClick={onUndo}
           />
+        )}
+        {stay?.status !== 'active' && (
+          <Button size="sm" variant="ghost" icon={CircleStop} title={tr('Bemor boshqa kelmaydi — kurs tugatiladi', 'Пациент больше не придёт — завершить курс')} disabled={busy} onClick={onStop} className="text-rose-600">
+            {tr('Tugatish', 'Завершить')}
+          </Button>
         )}
       </div>
     </Card>

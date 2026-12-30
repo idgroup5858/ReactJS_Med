@@ -39,7 +39,7 @@ import { fmtDate, fmtDateTime, fmtMoney, shortName } from '@/domain/format'
 import { categoryLabel, outcomeLabel, patientSourceLabel, paymentMethodText, routeShort } from '@/domain/labels'
 import type { Diagnosis, ISODateTime } from '@/domain/types'
 import { useLoc, useTr } from '@/i18n'
-import { useOrderLabel } from '@/pages/reception/billing'
+import { paymentPrintPath, stayPaymentLabel, useOrderLabel } from '@/pages/reception/billing'
 
 type Tab = 'timeline' | 'visits' | 'orders' | 'stays' | 'rx' | 'payments'
 
@@ -217,9 +217,9 @@ export default function PatientCardPage() {
         at: p.createdAt,
         icon: Wallet,
         tone: 'bg-slate-100 text-slate-500',
-        title: tr(`To'lov · chek № ${p.no}`, `Оплата · чек № ${p.no}`),
+        title: `${stayPaymentLabel(tr, p) ?? tr("To'lov", 'Оплата')} · ${tr('chek', 'чек')} № ${p.no}`,
         sub: `${paymentMethodText(tr, p)} · ${fmtMoney(p.amount)}${p.discount ? ` · ${tr("chegirma", "скидка")} −${fmtMoney(p.discount.amount)}` : ""}`,
-        side: <PrintLink href={p.stayId ? `/print/stay-bill/${p.stayId}` : `/print/receipt/${p.id}`}>{tr('Chek', 'Чек')}</PrintLink>,
+        side: <PrintLink href={paymentPrintPath(p)}>{tr('Chek', 'Чек')}</PrintLink>,
       })
   events.sort((a, b) => b.at.localeCompare(a.at))
 
@@ -620,7 +620,7 @@ export default function PatientCardPage() {
                       <td className="max-w-[420px]">
                         {p.stayId && (
                           <Badge tone="navy" icon={BedDouble} className="mb-1">
-                            {tr('Statsionar yakuniy hisob', 'Итоговый расчёт стационара')}
+                            {stayPaymentLabel(tr, p)}
                           </Badge>
                         )}
                         <div className="truncate text-[13px] text-slate-600">{p.lines.map((l) => loc(l.title)).join('; ')}</div>
@@ -635,7 +635,7 @@ export default function PatientCardPage() {
                         )}
                       </td>
                       <td className="text-right">
-                        <PrintLink href={p.stayId ? `/print/stay-bill/${p.stayId}` : `/print/receipt/${p.id}`}>{tr('Chek', 'Чек')}</PrintLink>
+                        <PrintLink href={paymentPrintPath(p)}>{tr('Chek', 'Чек')}</PrintLink>
                       </td>
                     </tr>
                   ))}

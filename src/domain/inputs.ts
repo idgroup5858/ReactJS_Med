@@ -10,6 +10,7 @@ import type {
   LabResult,
   Patient,
   PatientSource,
+  PayMethod,
   Prescription,
   ProtocolResult,
   Staff,
@@ -82,6 +83,14 @@ export interface CreateOrdersInput {
   stayId?: ID
 }
 
+/** Fizio / massaj kursini tahrirlash (`editCourse`): faqat o'zgargan maydonlar; bo'sh `note` — izohni o'chirish. */
+export interface EditOrderInput {
+  serviceId?: ID
+  qty?: number
+  units?: number
+  note?: string
+}
+
 export interface LabResultInput {
   result: LabResult
   /** true — "Tayyor" (blanka chiqariladi), false — qoralama */
@@ -106,6 +115,14 @@ export interface PayInput {
 
 export interface SettleStayInput {
   checkout: CheckoutInput
+  /** kassir ekranida ko'rgan yakuniy summa (manfiy — qaytariladi): serverdagidan farq qilsa — `stale` */
+  due?: number
+}
+
+/** Statsionar bemordan oldindan to'lov. */
+export interface DepositInput {
+  amount: number
+  method: PayMethod
 }
 
 export interface AdmitInput {
@@ -132,6 +149,10 @@ export interface DiaryInput {
 export interface DischargeInput {
   finalDiagnosis: Diagnosis[]
   outcome: StayOutcome
+  /** tugatiladigan fizio / massaj kurslari; ro'yxatda yo'qlari davom etadi (bemor qatnab oladi) */
+  stopOrders?: ID[]
+  /** bekor qilinadigan, hali boshlanmagan tekshiruvlar (puli olinmaydi); ro'yxatda yo'qlari navbatda va hisobda qoladi */
+  cancelOrders?: ID[]
 }
 
 /** Tayinlov: vrach (`doctorId`) — tokendan. */

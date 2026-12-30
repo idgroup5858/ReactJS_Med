@@ -150,6 +150,10 @@ export type ErrorCode =
   | 'visit_cancelled'
   | 'cannot_cancel'
   | 'order_closed'
+  /** kurs muddatidan oldin tugatilgan — avval qayta ochiladi */
+  | 'order_stopped'
+  /** to'langan kursning seanslari / birligi / turi o'zgarmaydi */
+  | 'order_paid'
   | 'wrong_executor'
   // kassa
   | 'nothing_to_pay'

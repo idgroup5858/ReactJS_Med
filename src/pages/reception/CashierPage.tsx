@@ -11,7 +11,7 @@ import { Avatar, EmptyState, PageHeader, SearchInput, StatTile } from '@/compone
 import { Tabs } from '@/components/ui/Tabs'
 import { cancelOrder, cancelVisit, pay } from '@/data/actions'
 import { useDb } from '@/data/db'
-import { stayBill, unpaidItems, type UnpaidItem } from '@/domain/clinic'
+import { unpaidItems, type UnpaidItem } from '@/domain/clinic'
 import { isSameDay, todayISO } from '@/domain/dates'
 import { fmtMoney, fmtTime, norm, patientName, shortName } from '@/domain/format'
 import { categoryLabel, PAY_METHODS, payMethodLabel, paymentMethodText } from '@/domain/labels'
@@ -20,7 +20,7 @@ import { useLoc, useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { printInFrame } from '@/lib/printFrame'
 import { confirmDialog, toast } from '@/lib/swal'
-import { checkoutProblemText, PAY_ICONS, useCheckout, useOrderLabel } from './billing'
+import { checkoutProblemText, PAY_ICONS, paymentPrintPath, printsOnA4, stayDue, stayPaymentLabel, useCheckout, useOrderLabel } from './billing'
 import { CheckoutForm, CheckoutTotals } from './billingUi'
 
 type Tab = 'pending' | 'today'
@@ -98,7 +98,7 @@ export default function CashierPage() {
         <StatTile
           label={tr('Statsionar: hisob-kitob kutilmoqda', 'Стационар: ожидает расчёта')}
           value={awaitingStays.length}
-          hint={awaitingStays.length ? fmtMoney(awaitingStays.reduce((s, st) => s + stayBill(db, st).total, 0)) : undefined}
+          hint={awaitingStays.length ? fmtMoney(awaitingStays.reduce((s, st) => s + Math.max(0, stayDue(db, st)), 0)) : undefined}
           icon={BedDouble}
           accent="aqua"
         />
@@ -198,7 +198,7 @@ function PayPanel({ patientId, items, onDone }: { patientId: string; items: Unpa
   const toggleAll = () => setExcluded(allOn ? new Set(items.map((i) => i.id)) : new Set())
 
   const cancel = async (it: UnpaidItem) => {
-    const ok = await confirmDialog(tr('Bekor qilinsinmi?', 'Отменить?'), itemTitle(it), tr('Ha, bekor qilish', 'Да, отменить'), true)
+    const ok = await confirmDialog(tr('Bekor qilinsinmi?', 'Отменить?'), itemTitle(it), tr('Ha, bekor qilish', 'Да, отменить'), true, tr("Yo'q", 'Нет'))
     if (!ok) return
     await runCancel(async () => {
       if (it.kind === 'visit') await cancelVisit(it.id)
@@ -368,7 +368,7 @@ function TodayPayments({ showRevenue }: { showRevenue: boolean }) {
                   const Icon = PAY_ICONS[p.method]
                   return (
                     <tr key={p.id}>
-                      <td className="font-semibold text-brand-800 tabular-nums">№ {p.no}</td>
+                      <td className="font-semibold whitespace-nowrap text-brand-800 tabular-nums">№ {p.no}</td>
                       <td className="text-slate-600 tabular-nums">{fmtTime(p.createdAt)}</td>
                       <td>
                         <Link to={`/patients/${p.patientId}`} className="font-medium text-slate-800 hover:text-brand-600">
@@ -378,7 +378,7 @@ function TodayPayments({ showRevenue }: { showRevenue: boolean }) {
                       <td className="max-w-[340px]">
                         {p.stayId && (
                           <Badge tone="navy" icon={BedDouble} className="mb-1">
-                            {tr('Statsionar yakuniy hisob', 'Итоговый расчёт стационара')}
+                            {stayPaymentLabel(tr, p)}
                           </Badge>
                         )}
                         <div className="truncate text-[13px] text-slate-600">{p.lines.map((l) => loc(l.title)).join('; ')}</div>
@@ -390,8 +390,8 @@ function TodayPayments({ showRevenue }: { showRevenue: boolean }) {
                         {p.method === 'mixed' && <div className="text-[11.5px] whitespace-nowrap text-slate-500">{paymentMethodText(tr, p)}</div>}
                       </td>
                       <td className="text-[13px] text-slate-600">{shortName(cashier?.fullName)}</td>
-                      <td className="text-right tabular-nums">
-                        <div className="font-semibold text-brand-900">{fmtMoney(p.amount)}</div>
+                      <td className="text-right whitespace-nowrap tabular-nums">
+                        <div className={cx('font-semibold', p.amount < 0 ? 'text-rose-600' : 'text-brand-900')}>{fmtMoney(p.amount)}</div>
                         {p.discount && (
                           <div className="text-[11.5px] whitespace-nowrap text-amber-700" title={p.discount.reason}>
                             {tr('chegirma', 'скидка')} −{fmtMoney(p.discount.amount)}
@@ -399,9 +399,9 @@ function TodayPayments({ showRevenue }: { showRevenue: boolean }) {
                         )}
                       </td>
                       <td className="text-right">
-                        {p.stayId ? (
+                        {printsOnA4(p) ? (
                           <a
-                            href={`/print/stay-bill/${p.stayId}`}
+                            href={paymentPrintPath(p)}
                             target="_blank"
                             rel="opener"
                             title={tr('Hisobni chop etish (A4)', 'Печать счёта (A4)')}
@@ -412,7 +412,7 @@ function TodayPayments({ showRevenue }: { showRevenue: boolean }) {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => printInFrame(`/print/receipt/${p.id}`)}
+                            onClick={() => printInFrame(paymentPrintPath(p))}
                             title={tr('Chekni qayta chop etish', 'Повторно напечатать чек')}
                             className="inline-grid size-8 cursor-pointer place-items-center rounded-lg text-slate-500 hover:bg-brand-50 hover:text-brand-700"
                           >

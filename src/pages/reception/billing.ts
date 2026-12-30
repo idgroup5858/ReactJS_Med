@@ -3,11 +3,11 @@ import { Banknote, CreditCard, Landmark, WalletCards } from 'lucide-react'
 import { useState } from 'react'
 import { useMe } from '@/app/session'
 import { useDb } from '@/data/db'
-import { orderQtySuffix } from '@/domain/clinic'
+import { orderQtySuffix, stayBill } from '@/domain/clinic'
 import { fmtMoney } from '@/domain/format'
 import { PAY_METHODS } from '@/domain/labels'
-import { checkoutProblem, discountFromPercent, discountLimit, type CheckoutInput, type CheckoutProblem } from '@/domain/payments'
-import type { Order, PaymentMethod, PayMethod } from '@/domain/types'
+import { checkoutProblem, discountFromPercent, discountLimit, isDeposit, stayPrepaid, type CheckoutInput, type CheckoutProblem } from '@/domain/payments'
+import type { Db, Order, Payment, PaymentMethod, PayMethod, Stay } from '@/domain/types'
 import { useLoc, useTr, type Tr } from '@/i18n'
 
 export const PAY_ICONS: Record<PaymentMethod, LucideIcon> = {
@@ -23,6 +23,20 @@ export function useOrderLabel(): (o: Order) => string {
   const loc = useLoc()
   return (o) => loc(o.title) + tr(orderQtySuffix(o, 'uz'), orderQtySuffix(o, 'ru'))
 }
+
+/** Statsionar bemor to'lashi kerak bo'lgan summa: hisob − oldindan to'langani (manfiy — qaytariladi). */
+export const stayDue = (db: Db, stay: Stay): number => stayBill(db, stay).total - stayPrepaid(db, stay.id)
+
+/** Statsionar cheki nima ekani (ambulator chekda — yo'q). */
+export function stayPaymentLabel(tr: Tr, p: Payment): string | undefined {
+  if (!p.stayId) return undefined
+  if (!isDeposit(p)) return tr('Statsionar yakuniy hisob', 'Итоговый расчёт стационара')
+  return p.amount < 0 ? tr("Oldindan to'lov qaytarildi", 'Возврат предоплаты') : tr("Oldindan to'lov", 'Предоплата')
+}
+
+/** Statsionarning yakuniy hisobi — A4 varaqda, qolgan hamma cheklar — termal chek. */
+export const printsOnA4 = (p: Payment): boolean => !!p.stayId && !isDeposit(p)
+export const paymentPrintPath = (p: Payment): string => (printsOnA4(p) ? `/print/stay-bill/${p.stayId}` : `/print/receipt/${p.id}`)
 
 // ─────────────────────────── to'lov: usul, aralash, chegirma ───────────────────────────
 
@@ -68,8 +82,11 @@ export interface CheckoutState {
   reason: string
 }
 
-/** Kassa formasi holati: `subtotal` — chegirmagacha jami. `input` — pay()/settleStay() uchun tayyor. */
-export function useCheckout(subtotal: number) {
+/**
+ * Kassa formasi holati: `subtotal` — chegirmagacha jami, `prepaid` — oldindan to'langani. `net` — olinadigan summa
+ * (manfiy — bemorga qaytariladi). `input` — pay()/settleStay() uchun tayyor.
+ */
+export function useCheckout(subtotal: number, prepaid = 0) {
   const db = useDb()
   const me = useMe()
   const [s, setS] = useState<CheckoutState>({
@@ -83,12 +100,13 @@ export function useCheckout(subtotal: number) {
   const limit = discountLimit(db.settings, me.role)
   const raw = Number(s.value.replace(',', '.').replace(/[^\d.]/g, '')) || 0
   const discount = !s.discountOn || subtotal <= 0 ? 0 : s.mode === 'percent' ? discountFromPercent(subtotal, raw) : Math.round(raw)
-  const net = subtotal - discount
+  const net = subtotal - discount - prepaid
   // summa o'zgarsa (chegirma, xizmat belgilash) — aralash bo'linish qayta moslanadi: naqd saqlanadi, qolgani kartaga
   const [seenNet, setSeenNet] = useState(net)
   if (seenNet !== net) {
     setSeenNet(net)
-    if (s.method === 'mixed') setS((cur) => ({ ...cur, split: balanceSplit(cur.split, 'cash', net) }))
+    // qaytariladigan (yoki to'lov qolmagan) hisobda aralash usul bo'lmaydi
+    if (s.method === 'mixed') setS((cur) => (prepaid > 0 && net <= 0 ? { ...cur, method: 'cash' } : { ...cur, split: balanceSplit(cur.split, 'cash', net) }))
   }
   const input: CheckoutInput = {
     method: s.method,
@@ -101,9 +119,9 @@ export function useCheckout(subtotal: number) {
         }
       : undefined,
   }
-  const problem = subtotal > 0 ? checkoutProblem(subtotal, input, limit) : undefined
+  const problem = subtotal > 0 ? checkoutProblem(subtotal, input, limit, prepaid) : undefined
   const splitSum = PAY_METHODS.reduce((sum, m) => sum + digits(s.split[m]), 0)
-  return { s, setS, limit, subtotal, discount, net, input, problem, splitSum }
+  return { s, setS, limit, subtotal, prepaid, discount, net, input, problem, splitSum }
 }
 export type Checkout = ReturnType<typeof useCheckout>
 

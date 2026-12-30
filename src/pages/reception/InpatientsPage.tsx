@@ -1,4 +1,4 @@
-import { BedDouble, CalendarCheck, Eye, FileText, Hospital, LogOut, Printer, Receipt, Send, Wallet } from 'lucide-react'
+import { Banknote, BedDouble, CalendarCheck, Eye, FileText, Hospital, LogOut, Printer, Receipt, Send, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMe } from '@/app/session'
@@ -7,6 +7,7 @@ import { PatientHeader } from '@/components/domain/PatientHeader'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { cx } from '@/components/ui/cx'
 import { EmptyState, InfoRow, PageHeader, SearchInput, StatTile } from '@/components/ui/misc'
 import { Modal } from '@/components/ui/Modal'
 import { Pagination, usePagination } from '@/components/ui/Pagination'
@@ -17,13 +18,15 @@ import { occupancyStats, stayBill, stayLocation } from '@/domain/clinic'
 import { todayISO } from '@/domain/dates'
 import { fmtDate, fmtDateTime, fmtMoney, norm, patientName, shortName } from '@/domain/format'
 import { outcomeLabel } from '@/domain/labels'
+import { stayPrepaid } from '@/domain/payments'
 import type { Stay } from '@/domain/types'
 import { useTr } from '@/i18n'
 import { useBusy } from '@/lib/action'
 import { toast } from '@/lib/swal'
 import { OrderModal } from '@/pages/doctor/orders'
-import { checkoutProblemText, useCheckout } from './billing'
+import { checkoutProblemText, stayDue, useCheckout } from './billing'
 import { CheckoutForm, CheckoutTotals, StayBillTable } from './billingUi'
+import { DepositModal } from './DepositModal'
 
 type Tab = 'active' | 'awaiting' | 'discharged'
 const TABS: Tab[] = ['active', 'awaiting', 'discharged']
@@ -40,6 +43,7 @@ export default function InpatientsPage() {
   const [q, setQ] = useState('')
   const [billFor, setBillFor] = useState<string | null>(null)
   const [orderFor, setOrderFor] = useState<string | null>(null)
+  const [depositFor, setDepositFor] = useState<string | null>(null)
 
   const setTab = (t: Tab) => {
     const next = new URLSearchParams(params)
@@ -68,6 +72,8 @@ export default function InpatientsPage() {
   const billStay = billFor ? db.stays.find((s) => s.id === billFor) : undefined
   const orderStay = orderFor ? db.stays.find((s) => s.id === orderFor && s.status === 'active') : undefined
 
+  const depositStay = depositFor ? db.stays.find((s) => s.id === depositFor && !s.settled) : undefined
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -87,7 +93,7 @@ export default function InpatientsPage() {
         <StatTile
           label={tr('Hisob-kitob kutilmoqda', 'Ожидает расчёта')}
           value={awaiting.length}
-          hint={awaiting.length ? fmtMoney(awaiting.reduce((s, st) => s + stayBill(db, st).total, 0)) : undefined}
+          hint={awaiting.length ? fmtMoney(awaiting.reduce((s, st) => s + Math.max(0, stayDue(db, st)), 0)) : undefined}
           icon={Wallet}
           accent="amber"
         />
@@ -138,7 +144,7 @@ export default function InpatientsPage() {
                 </thead>
                 <tbody>
                   {pageItems.map((s) => (
-                    <StayRow key={s.id} stay={s} tab={tab} onBill={() => setBillFor(s.id)} onOrder={canOrder ? () => setOrderFor(s.id) : undefined} />
+                    <StayRow key={s.id} stay={s} tab={tab} onBill={() => setBillFor(s.id)} onDeposit={() => setDepositFor(s.id)} onOrder={canOrder ? () => setOrderFor(s.id) : undefined} />
                   ))}
                 </tbody>
               </table>
@@ -149,18 +155,21 @@ export default function InpatientsPage() {
       </Card>
 
       {billStay && <SettleModal stay={billStay} onClose={() => setBillFor(null)} />}
+      {depositStay && <DepositModal stay={depositStay} onClose={() => setDepositFor(null)} />}
       {orderStay && <OrderModal open onClose={() => setOrderFor(null)} patientId={orderStay.patientId} stayId={orderStay.id} />}
     </div>
   )
 }
 
-function StayRow({ stay, tab, onBill, onOrder }: { stay: Stay; tab: Tab; onBill: () => void; onOrder?: () => void }) {
+function StayRow({ stay, tab, onBill, onDeposit, onOrder }: { stay: Stay; tab: Tab; onBill: () => void; onDeposit: () => void; onOrder?: () => void }) {
   const tr = useTr()
   const db = useDb()
   const patient = db.patients.find((p) => p.id === stay.patientId)
   const doctor = db.staff.find((s) => s.id === stay.doctorId)
   const loc = stayLocation(db, stay)
   const bill = stayBill(db, stay)
+  const prepaid = stayPrepaid(db, stay.id)
+  const due = bill.total - prepaid
   const dx = mainDiagnosis(stay.finalDiagnosis?.length ? stay.finalDiagnosis : stay.admissionDiagnosis)
   return (
     <tr>
@@ -179,8 +188,13 @@ function StayRow({ stay, tab, onBill, onOrder }: { stay: Stay; tab: Tab; onBill:
           {stay.withCompanion && <Badge tone="gray">{tr('Qarovchi bilan', 'С уходом')}</Badge>}
         </div>
       </td>
-      <td className="text-[13px] whitespace-nowrap text-slate-700">
-        {loc.floorNumber}-{tr('qavat', 'эт.')} · {loc.room?.number}-{tr('palata', 'пал.')} · {loc.bed}-{tr("o'rin", 'кой.')}
+      <td className="text-[13px] text-slate-700">
+        <span className="whitespace-nowrap">
+          {loc.floorNumber}-{tr('qavat', 'эт.')} · {loc.room?.number}-{tr('palata', 'пал.')} ·
+        </span>{' '}
+        <span className="whitespace-nowrap">
+          {loc.bed}-{tr("o'rin", 'кой.')}
+        </span>
       </td>
       <td className="text-[13px] text-slate-700">{shortName(doctor?.fullName)}</td>
       <td className="text-[13px] whitespace-nowrap text-slate-600 tabular-nums">
@@ -188,13 +202,30 @@ function StayRow({ stay, tab, onBill, onOrder }: { stay: Stay; tab: Tab; onBill:
         {stay.dischargedAt ? ` — ${fmtDate(stay.dischargedAt)}` : ''}
         <div className="text-xs text-slate-400">{tr(`${bill.days} kun`, `${bill.days} дн.`)}</div>
       </td>
-      <td className="max-w-[260px]">
-        <div className="truncate text-[13px] text-slate-700">{dx ? diagnosisText(dx) : '—'}</div>
+      <td className="max-w-[125px] min-[1440px]:max-w-[180px] 2xl:max-w-[260px]">
+        <div title={dx ? diagnosisText(dx) : undefined} className="truncate text-[13px] text-slate-700">{dx ? diagnosisText(dx) : '—'}</div>
         {stay.outcome && <div className="text-xs text-slate-400">{outcomeLabel(tr, stay.outcome)}</div>}
       </td>
-      <td className="text-right font-semibold whitespace-nowrap text-brand-900 tabular-nums">{fmtMoney(bill.total)}</td>
+      <td className="text-right whitespace-nowrap tabular-nums">
+        <div className="font-semibold text-brand-900">{fmtMoney(bill.total)}</div>
+        {prepaid > 0 && tab === 'discharged' && (
+          <div className="text-xs text-slate-500">
+            {tr('oldindan', 'предоплата')}: {fmtMoney(prepaid)}
+          </div>
+        )}
+        {(tab === 'active' || (tab === 'awaiting' && prepaid > 0)) && (
+          <Button size="sm" variant={prepaid > 0 ? 'ghost' : 'soft'} icon={Banknote} className="mt-1" onClick={onDeposit}>
+            {prepaid > 0 ? tr(`Oldindan: ${fmtMoney(prepaid)}`, `Предоплата: ${fmtMoney(prepaid)}`) : tr("Oldindan to'lov", 'Предоплата')}
+          </Button>
+        )}
+        {tab === 'awaiting' && prepaid > 0 && (
+          <div className={due < 0 ? 'text-xs font-semibold text-rose-600' : 'text-xs font-semibold text-slate-700'}>
+            {due < 0 ? tr('qaytariladi', 'вернуть') : tr('qoldi', 'осталось')}: {fmtMoney(Math.abs(due))}
+          </div>
+        )}
+      </td>
       <td>
-        <div className="flex justify-end gap-1.5">
+        <div className={cx('flex flex-wrap justify-end gap-1.5', tab === 'active' && 'min-w-[164px]')}>
           {tab === 'active' && (
             <>
               {onOrder && (
@@ -242,12 +273,12 @@ function StayRow({ stay, tab, onBill, onOrder }: { stay: Stay; tab: Tab; onBill:
 function SettleModal({ stay, onClose }: { stay: Stay; onClose: () => void }) {
   const tr = useTr()
   const db = useDb()
-  const me = useMe()
   const patient = db.patients.find((p) => p.id === stay.patientId)
   const doctor = db.staff.find((s) => s.id === stay.doctorId)
   const bill = stayBill(db, stay)
   const canSettle = stay.status === 'discharged' && !stay.settled
-  const co = useCheckout(bill.total)
+  const prepaid = stayPrepaid(db, stay.id)
+  const co = useCheckout(bill.total, prepaid)
   const problem = checkoutProblemText(tr, co)
   const [busy, run] = useBusy()
 
@@ -262,7 +293,7 @@ function SettleModal({ stay, onClose }: { stay: Stay; onClose: () => void }) {
       if (win) win.document.title = tr('Hisob-kitob…', 'Расчёт…')
       let payment
       try {
-        payment = await settleStay({ stayId: stay.id, checkout: co.input, by: me.id })
+        payment = await settleStay({ stayId: stay.id, checkout: co.input, due: co.net })
       } catch (error) {
         win?.close()
         throw error
@@ -289,7 +320,11 @@ function SettleModal({ stay, onClose }: { stay: Stay; onClose: () => void }) {
               {tr('Bekor qilish', 'Отмена')}
             </Button>
             <Button variant="primary" icon={Wallet} disabled={!!co.problem} loading={busy} onClick={submit}>
-              {tr(`To'lovni qabul qilish · ${fmtMoney(co.net)}`, `Принять оплату · ${fmtMoney(co.net)}`)}
+              {co.net < 0
+                ? tr(`Qaytarish va yopish · ${fmtMoney(-co.net)}`, `Вернуть и закрыть · ${fmtMoney(-co.net)}`)
+                : co.net === 0 && prepaid > 0
+                  ? tr('Hisobni yopish', 'Закрыть счёт')
+                  : tr(`To'lovni qabul qilish · ${fmtMoney(co.net)}`, `Принять оплату · ${fmtMoney(co.net)}`)}
             </Button>
           </>
         ) : (
@@ -316,6 +351,16 @@ function SettleModal({ stay, onClose }: { stay: Stay; onClose: () => void }) {
           </div>
         )}
         <StayBillTable bill={bill} />
+        {!canSettle && prepaid > 0 && (
+          <div className="flex flex-wrap justify-end gap-x-6 gap-y-1 text-sm text-slate-600 tabular-nums">
+            <span>
+              {tr("Oldindan to'langan", 'Предоплата')}: <b className="text-brand-900">{fmtMoney(prepaid)}</b>
+            </span>
+            <span>
+              {bill.total >= prepaid ? tr('Qoldi', 'Осталось') : tr('Ortiqcha', 'Излишек')}: <b className="text-brand-900">{fmtMoney(Math.abs(bill.total - prepaid))}</b>
+            </span>
+          </div>
+        )}
         {canSettle && (
           <div className="space-y-3 rounded-xl bg-sky-soft/60 p-4">
             <CheckoutForm co={co} />

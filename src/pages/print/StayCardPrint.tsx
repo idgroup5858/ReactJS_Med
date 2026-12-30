@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { diagnosisText } from '@/components/domain/diagnosis'
+import { ResultBody, resultKind } from '@/components/domain/ResultView'
 import { PrintPage, SignLine } from '@/components/print/PrintPage'
 import { useDb } from '@/data/db'
 import { rxEndDate, stayDays, stayLocation } from '@/domain/clinic'
@@ -9,6 +10,7 @@ import { fmtDate, fmtDateTime, fmtPhone, patientName, shortName } from '@/domain
 import { categoryLabel, diagnosisKindLabel, outcomeLabel, routeLabel, sexLabel, transportLabel } from '@/domain/labels'
 import type { Diagnosis } from '@/domain/types'
 import { localize, type Tr } from '@/i18n'
+import { keepWholeOnPrint } from '@/pages/lab/labUtil'
 
 /** 003-shakl davlat hujjati — doim o'zbek (lotin) tilida. */
 const uz: Tr = (u) => u
@@ -60,6 +62,10 @@ export default function StayCardPrint() {
   const loc = stayLocation(db, stay)
   const rx = db.prescriptions.filter((r) => r.stayId === stay.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const orders = db.orders.filter((o) => o.stayId === stay.id && o.status !== 'cancelled').sort((a, b) => a.no - b.no)
+  // tayyor laboratoriya, UZI va EKG natijalari: statsionarda va yotqizishdan oldingi (yo'llagan) qabulda qilinganlari
+  const results = db.orders
+    .filter((o) => o.patientId === stay.patientId && (o.stayId === stay.id || (!!stay.visitId && o.visitId === stay.visitId && !o.stayId)) && !!resultKind(o))
+    .sort((a, b) => (a.doneAt ?? a.createdAt).localeCompare(b.doneAt ?? b.createdAt))
   const diary = [...stay.diary].sort((a, b) => a.at.localeCompare(b.at))
   const exams = [...(stay.exams ?? [])].sort((a, b) => a.at.localeCompare(b.at))
   const age = patient ? ageYears(patient.birthDate, dateOf(stay.admittedAt)) : undefined
@@ -205,6 +211,26 @@ export default function StayCardPrint() {
             </li>
           ))}
         </ol>
+      )}
+
+      <H>Laboratoriya, UZI va EKG natijalari</H>
+      {!results.length ? (
+        <div className="text-[12px] text-slate-500">—</div>
+      ) : (
+        <div className="space-y-3">
+          {results.map((o) => (
+            <div key={o.id} className={keepWholeOnPrint(db, o) ? 'break-inside-avoid' : undefined}>
+              <div className="mb-1 text-[12px] break-after-avoid">
+                <b>{localize('uz', o.title)}</b>{' '}
+                <span className="text-slate-500">
+                  ({categoryLabel(uz, o.category)}, {fmtDateTime(o.doneAt ?? o.createdAt)}
+                  {o.executorId && `, ${shortName(db.staff.find((x) => x.id === o.executorId)?.fullName)}`})
+                </span>
+              </div>
+              <ResultBody order={o} print />
+            </div>
+          ))}
+        </div>
       )}
 
       <H>Davolovchi vrach kundaligi</H>
