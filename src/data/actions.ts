@@ -394,6 +394,11 @@ export async function setSharePercent(staffId: ID, percent: number | undefined):
   await put(`/staff/${seg(staffId)}/share-percent`, { percent: percent ?? null })
 }
 
+/** Palata ulushi foizi — o'zi yotqizgan bemorlarning palata to'lovidan (undefined — standart foizga qaytarish). */
+export async function setStayPercent(staffId: ID, percent: number | undefined): Promise<void> {
+  await put(`/staff/${seg(staffId)}/stay-percent`, { percent: percent ?? null })
+}
+
 /** Vrachning toifa bo'yicha yo'llanma ulushi (faqat qo'yilganlari; bo'sh / undefined — hammasi standart). */
 export async function setReferralPercents(staffId: ID, percents: CategoryPercents | undefined): Promise<void> {
   await put(`/staff/${seg(staffId)}/referral-percents`, { percents: percents ?? null })

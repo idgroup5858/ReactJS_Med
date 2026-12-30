@@ -36,6 +36,8 @@ interface Form {
   faceId: boolean
   consultPrice: string
   sharePercent: string
+  /** palata ulushi (faqat vrach; bo'sh — standart) */
+  stayPercent: string
   /** yo'llanma ulushi — toifa bo'yicha (bo'sh — standart) */
   referral: PercentDraft
   active: boolean
@@ -83,6 +85,7 @@ export function StaffModal({
     faceId: !!staff?.faceId,
     consultPrice: staff?.consultPrice != null ? String(staff.consultPrice) : '',
     sharePercent: staff?.sharePercent != null ? String(staff.sharePercent) : '',
+    stayPercent: staff?.stayPercent != null ? String(staff.stayPercent) : '',
     referral: toPercentDraft(staff?.referralPercents),
     active: staff?.active ?? true,
     photo: staff?.photo,
@@ -94,6 +97,7 @@ export function StaffModal({
   const pctNum = (s: string) => (s.trim() === '' ? undefined : Number(s.replace(',', '.')))
   const badPct = (n: number | undefined) => n !== undefined && (!Number.isFinite(n) || n < 0 || n > 100)
   const shareNum = pctNum(form.sharePercent)
+  const stayNum = form.role === 'doctor' ? pctNum(form.stayPercent) : undefined
   const referral = parsePercentDraft(form.role === 'doctor' ? form.referral : {})
   const employeeNo = form.employeeNo === '' ? undefined : Number(form.employeeNo)
   const employeeNoOwner = employeeNo === undefined ? undefined : db.staff.find((s) => s.id !== staff?.id && s.employeeNo === employeeNo)
@@ -109,6 +113,7 @@ export function StaffModal({
     // yangi xodimga — majburiy; tahrirda bo'sh qoldirilsa parol o'zgarmaydi
     password: (!staff || form.password) && form.password.length < 4 ? tr('Kamida 4 belgi', 'Минимум 4 символа') : undefined,
     sharePercent: badPct(shareNum) ? tr("0–100 oralig'ida", 'От 0 до 100') : undefined,
+    stayPercent: badPct(stayNum) ? tr("0–100 oralig'ida", 'От 0 до 100') : undefined,
     referral: referral.bad.length ? tr("Foiz 0–100 oralig'ida bo'lsin", 'Процент — от 0 до 100') : undefined,
     employeeNo:
       employeeNo !== undefined && (employeeNo < 1 || employeeNo > 999_999_999)
@@ -146,6 +151,7 @@ export function StaffModal({
       faceId: faceIdOn || undefined,
       consultPrice: isDoctor && form.consultPrice.replace(/\D/g, '') !== '' ? price : undefined,
       sharePercent: shareNum,
+      stayPercent: stayNum,
       referralPercents: cleanPercents(referral.percents),
       photo: form.photo,
       createdAt: staff?.createdAt ?? nowISO(),
@@ -259,7 +265,7 @@ export function StaffModal({
             error={err('sharePercent')}
             hint={
               isDoctor
-                ? tr("Qabul, statsionar, bajargan. Bo'sh — standart", 'Приём, стационар, выполнение. Пусто — стандарт')
+                ? tr("Qabul, bajargan. Bo'sh — standart", 'Приём, выполнение. Пусто — стандарт')
                 : shareDefault
                   ? tr("Bo'sh — standart foiz (Sozlamalar)", 'Пусто — стандартный процент (Настройки)')
                   : tr('Ixtiyoriy: faqat bajargan xizmatlaridan', 'Необязательно: только с выполненных услуг')
@@ -271,6 +277,21 @@ export function StaffModal({
               value={form.sharePercent}
               onChange={(e) => set('sharePercent', e.target.value.replace(/[^\d.,]/g, ''))}
               placeholder={shareDefault ? tr(`${db.settings.defaultSharePercent}% (standart)`, `${db.settings.defaultSharePercent}% (стандарт)`) : '0'}
+            />
+          </Field>
+        )}
+        {isDoctor && (
+          <Field
+            label={tr('Palata ulushi, %', 'Доля за палату, %')}
+            error={err('stayPercent')}
+            hint={tr("O'zi yotqizgan bemorning palata pulidan. Bo'sh — standart", 'С оплаты палаты своего пациента. Пусто — стандарт')}
+          >
+            <input
+              className="input tabular-nums"
+              inputMode="decimal"
+              value={form.stayPercent}
+              onChange={(e) => set('stayPercent', e.target.value.replace(/[^\d.,]/g, ''))}
+              placeholder={tr(`${db.settings.defaultStayPercent ?? 0}% (standart)`, `${db.settings.defaultStayPercent ?? 0}% (стандарт)`)}
             />
           </Field>
         )}

@@ -36,8 +36,10 @@ export interface Staff {
   cabinet?: string
   /** vrach ko'rigi narxi (bo'lmasa — `settings.defaultConsultPrice`) */
   consultPrice?: number
-  /** xizmat ulushi, % — qabul, statsionar, bajargan (bo'lmasa — `settings.defaultSharePercent`; vrach/diagnostika uchun) */
+  /** xizmat ulushi, % — qabul, bajargan (bo'lmasa — `settings.defaultSharePercent`; vrach/diagnostika uchun) */
   sharePercent?: number
+  /** palata ulushi, % — o'zi yotqizgan bemorning palata to'lovidan (bo'lmasa — `settings.defaultStayPercent`; faqat vrach) */
+  stayPercent?: number
   /**
    * yo'llanma ulushi, % — toifa bo'yicha, o'zi yo'llagan xizmatlardan (faqat vrach).
    * Toifa yo'q bo'lsa — standart: `settings.referralPercents[toifa]` ?? `settings.defaultReferralPercent`.
@@ -83,6 +85,8 @@ export interface ClinicSettings {
   defaultConsultPrice: number
   /** xizmat ulushi, % — standart (har bir vrachda `Staff.sharePercent` bilan o'zgartiriladi) */
   defaultSharePercent: number
+  /** palata ulushi, % — standart (har bir vrachda `Staff.stayPercent` bilan o'zgartiriladi). Bo'lmasa — 0 */
+  defaultStayPercent?: number
   /** yo'llanma ulushi, % — standart (toifaga alohida qo'yilmagan bo'lsa). Bo'lmasa — 10 */
   defaultReferralPercent?: number
   /** yo'llanma ulushi, % — toifa bo'yicha standart (har bir vrachda `Staff.referralPercents` bilan o'zgartiriladi) */
@@ -498,6 +502,8 @@ export interface PayrollRecord {
   staffId: ID
   /** xizmat ulushi, % */
   percent: number
+  /** palata ulushi, % (eski yozuvlarda yo'q — o'shanda palata ham `percent` bilan hisoblangan) */
+  stayPercent?: number
   /** yo'llanma ulushi, % — toifa bo'yicha (oy yopilgan paytdagi, barcha toifalar) */
   referralPercents?: CategoryPercents
   /** eski yozuvlar: yo'llanma ulushi bitta foiz (bu ham yo'q bo'lsa — `percent` bilan hisoblangan) */

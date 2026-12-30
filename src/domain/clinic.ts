@@ -587,9 +587,10 @@ export function openShift(db: Db, nurseId: ID) {
 //               registratura yo'llasa — hech kim (`orderReferrer`)
 //   stay      — palata to'lovi → davolovchi vrach
 //   performed — tekshiruvni bajargan xodim (UZI/EKG vrachi, laborant; boshqalar — faqat foiz qo'yilsa)
-// Foiz ikki xil:
-//   xizmat ulushi (consult, stay, performed) — Staff.sharePercent ?? settings.defaultSharePercent (vrach, diagnostika,
+// Foiz uch xil:
+//   xizmat ulushi (consult, performed) — Staff.sharePercent ?? settings.defaultSharePercent (vrach, diagnostika,
 //               laborant), qolganlarga 0
+//   palata ulushi (stay) — Staff.stayPercent ?? settings.defaultStayPercent ?? 0 (faqat vrach)
 //   yo'llanma ulushi (referral), TOIFA bo'yicha — Staff.referralPercents[toifa] ?? settings.referralPercents[toifa]
 //                                                 ?? settings.defaultReferralPercent ?? 10 (faqat vrach)
 // Oy yopilganda (PayrollRecord) foizlar va summa muzlatiladi — keyingi foiz o'zgarishi o'tgan oyga ta'sir qilmaydi.
@@ -605,12 +606,18 @@ export const DEFAULT_REFERRAL_PERCENT = 10
  */
 export const LAB_DEFAULT_SHARE_FROM = '2026-12'
 
-/** Xizmat ulushi (qabul, statsionar, bajargan). [month] — qaysi oy uchun ("2026-12"; bo'lmasa — hozirgi qoida). */
+/** Xizmat ulushi (qabul, bajargan). [month] — qaysi oy uchun ("2026-12"; bo'lmasa — hozirgi qoida). */
 export function sharePercent(db: Db, staff: Staff | undefined, month?: string): number {
   if (!staff) return 0
   if (staff.sharePercent != null) return staff.sharePercent
   if (staff.role === 'lab' && month && month < LAB_DEFAULT_SHARE_FROM) return 0
   return SHARE_ROLES.includes(staff.role) ? db.settings.defaultSharePercent : 0
+}
+
+/** Palata ulushi: admin foiz qo'ymaguncha — 0 (palata puli to'liq klinikaga). */
+export function stayPercent(db: Db, staff: Staff | undefined): number {
+  if (!staff) return 0
+  return staff.stayPercent ?? (staff.role === 'doctor' ? (db.settings.defaultStayPercent ?? 0) : 0)
 }
 
 /** Yo'llanma ulushi — umumiy standart (toifaga alohida qo'yilmagan bo'lsa). */
@@ -643,7 +650,8 @@ export function referralPercents(db: Db, staff: Staff | undefined): Record<strin
 }
 
 export function percentFor(db: Db, staff: Staff | undefined, basis: ShareBasis, category?: ServiceCategory, month?: string): number {
-  return basis === 'referral' ? referralPercent(db, staff, category) : sharePercent(db, staff, month)
+  if (basis === 'referral') return referralPercent(db, staff, category)
+  return basis === 'stay' ? stayPercent(db, staff) : sharePercent(db, staff, month)
 }
 
 /** Toifa foizlarini 0–100 oralig'iga keltirish (faqat son qo'yilganlari); bo'sh bo'lsa — undefined. */
@@ -674,6 +682,11 @@ export function referralRange(db: Db, percents: CategoryPercents): string {
 export function frozenReferralPercent(r: PayrollRecord, category: ServiceCategory | undefined): number | undefined {
   if (r.referralPercents) return category ? r.referralPercents[category] : undefined
   return r.referralPercent ?? r.percent
+}
+
+/** Yopilgan oylikdagi palata foizi. Eski yozuvlarda palata xizmat foizi bilan hisoblangan. */
+export function frozenStayPercent(r: PayrollRecord): number {
+  return r.stayPercent ?? r.percent
 }
 
 /** "2026-11" */
@@ -794,6 +807,8 @@ export interface PayrollRow {
   staffId: ID
   /** xizmat ulushi, % */
   percent: number
+  /** palata ulushi, % */
+  stayPercent: number
   /** yo'llanma ulushi, % — toifa bo'yicha (yopilgan oyda — muzlatilgan) */
   referralPercents: Record<string, number>
   /** 4 ta asos bo'yicha (nol bo'lsa ham) */
@@ -816,11 +831,12 @@ export function payrollMonth(db: Db, month: string): PayrollRow[] {
     percentOf: (id, basis, category) => {
       const r = records.get(id)
       if (!r) return undefined
-      return basis === 'referral' ? frozenReferralPercent(r, category) : r.percent
+      if (basis === 'referral') return frozenReferralPercent(r, category)
+      return basis === 'stay' ? frozenStayPercent(r) : r.percent
     },
   })
   const ids = new Set<ID>([
-    ...db.staff.filter((s) => s.active && (sharePercent(db, s, month) > 0 || Object.values(referralPercents(db, s)).some((p) => p > 0))).map((s) => s.id),
+    ...db.staff.filter((s) => s.active && (sharePercent(db, s, month) > 0 || stayPercent(db, s) > 0 || Object.values(referralPercents(db, s)).some((p) => p > 0))).map((s) => s.id),
     ...records.keys(),
     ...items.map((i) => i.staffId),
   ])
@@ -832,6 +848,7 @@ export function payrollMonth(db: Db, month: string): PayrollRow[] {
     return {
       staffId,
       percent: record?.percent ?? sharePercent(db, findStaff(db, staffId), month),
+      stayPercent: record ? frozenStayPercent(record) : stayPercent(db, findStaff(db, staffId)),
       referralPercents: record ? Object.fromEntries(Object.entries(live).map(([c, p]) => [c, frozenReferralPercent(record, c) ?? p])) : live,
       parts,
       base: record?.base ?? parts.reduce((s, p) => s + p.base, 0),

@@ -84,7 +84,7 @@ type TabId = (typeof TABS)[number]
 const TAB_KEYS: Record<TabId, (keyof ClinicSettings)[]> = {
   clinic: ['name', 'phone', 'legalName', 'address', 'chiefDoctor'],
   reception: ['freeFollowUpDays', 'defaultConsultPrice', 'maxDiscountPercent', 'autoCashier'],
-  share: ['defaultSharePercent', 'defaultReferralPercent'],
+  share: ['defaultSharePercent', 'defaultStayPercent', 'defaultReferralPercent'],
   massage: ['massageUnitPrice', 'massageMinutes'],
   faceid: ['faceIdRequired'],
   system: [],
@@ -100,6 +100,7 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
   const [refDraft, setRefDraft] = useState<PercentDraft>(baseRef)
   const refParsed = parsePercentDraft(refDraft)
   const refDefault = form.defaultReferralPercent ?? DEFAULT_REFERRAL_PERCENT
+  const stayDefault = form.defaultStayPercent ?? 0
   const set = <K extends keyof ClinicSettings>(k: K, v: ClinicSettings[K]) => setForm((f) => ({ ...f, [k]: v }))
   // FaceID: hech qachon yoqilmagan bo'lsa (maydon yo'q), yoqib-o'chirish "o'zgarish" bo'lib qolmasin
   const setFaceId = (on: boolean) =>
@@ -138,7 +139,7 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
   }
   const show = (t: TabId) => (tab === t ? undefined : 'hidden')
   const tabChanged = (t: TabId) => TAB_KEYS[t].some((k) => !sameJson(form[k], base[k]))
-  const shareBad = !!badPct.share || !!badPct.referral || refParsed.bad.length > 0
+  const shareBad = !!badPct.share || !!badPct.stay || !!badPct.referral || refParsed.bad.length > 0
   const dot = (t: TabId, bad = false, extraChanged = false): TabItem<TabId>['dot'] => (bad ? 'rose' : tabChanged(t) || extraChanged ? 'amber' : undefined)
   const tabItems: TabItem<TabId>[] = [
     { id: 'clinic', label: tr('Klinika', 'Клиника'), icon: Building2, dot: dot('clinic', nameMissing) },
@@ -183,6 +184,7 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
       legalName: form.legalName.trim(),
       freeFollowUpDays: Math.max(0, Math.round(form.freeFollowUpDays)),
       defaultSharePercent: Math.min(100, Math.max(0, form.defaultSharePercent)),
+      defaultStayPercent: Math.min(100, Math.max(0, stayDefault)),
       defaultReferralPercent: Math.min(100, Math.max(0, refDefault)),
       maxDiscountPercent: Math.min(100, Math.max(0, Math.round(form.maxDiscountPercent ?? DEFAULT_MAX_DISCOUNT))),
       massageMinutes: minutes,
@@ -373,13 +375,20 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
             subtitle={tr("Kassaga tushgan to'lovdan foiz — standartlar (har bir vrachga alohida — Xodimlar bo'limida)", 'Процент от поступившей оплаты — стандарты (индивидуально — в разделе «Сотрудники»)')}
           />
           <CardBody className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-3">
               <Field
                 label={tr('Xizmat ulushi, %', 'Доля за услуги, %')}
-                hint={tr("O'zi qabul qilgan, davolagan, bajargan", 'Свой приём, лечение, выполнение')}
+                hint={tr("O'zi qabul qilgan, bajargan", 'Свой приём, выполнение')}
                 error={badPct.share ? tr("0 dan 100 gacha son", 'Число от 0 до 100') : undefined}
               >
                 <PercentInput key={`share-${inputsKey}`} value={form.defaultSharePercent} onChange={(v) => set('defaultSharePercent', v)} onBad={markBad('share')} />
+              </Field>
+              <Field
+                label={tr('Palata ulushi, %', 'Доля за палату, %')}
+                hint={tr("O'zi yotqizgan bemorning palata pulidan", 'С оплаты палаты своего пациента')}
+                error={badPct.stay ? tr("0 dan 100 gacha son", 'Число от 0 до 100') : undefined}
+              >
+                <PercentInput key={`stay-${inputsKey}`} value={stayDefault} onChange={(v) => set('defaultStayPercent', v)} onBad={markBad('stay')} />
               </Field>
               <Field
                 label={tr("Yo'llanma ulushi — umumiy, %", 'Доля за направление — общая, %')}
@@ -403,8 +412,8 @@ function SettingsForm({ settings, demo }: { settings: ClinicSettings; demo: bool
               <HandCoins size={16} className="mt-0.5 shrink-0 text-brand-600" />
               <div>
                 {tr(
-                  `Vrachga yoziladi: o'z qabuli, statsionar bemori va bajargan tekshiruvidan — ${form.defaultSharePercent}%, boshqa xizmatga yo'llaganidan — shu xizmat toifasining foizi. UZI/EKG vrachi va laborantga — bajargan tekshiruvidan ${form.defaultSharePercent}%. Oylik — shu ulushlar yig'indisi.`,
-                  `Врачу начисляется: со своего приёма, стационарного пациента и выполненного исследования — ${form.defaultSharePercent}%, с направления на другие услуги — процент категории этой услуги. Врачу УЗИ/ЭКГ и лаборанту — ${form.defaultSharePercent}% с выполненного исследования. Зарплата — сумма этих долей.`,
+                  `Vrachga yoziladi: o'z qabuli va bajargan tekshiruvidan — ${form.defaultSharePercent}%, o'zi yotqizgan bemorning palata pulidan — ${stayDefault}%, boshqa xizmatga yo'llaganidan — shu xizmat toifasining foizi. UZI/EKG vrachi va laborantga — bajargan tekshiruvidan ${form.defaultSharePercent}%. Oylik — shu ulushlar yig'indisi.`,
+                  `Врачу начисляется: со своего приёма и выполненного исследования — ${form.defaultSharePercent}%, с оплаты палаты своего пациента — ${stayDefault}%, с направления на другие услуги — процент категории этой услуги. Врачу УЗИ/ЭКГ и лаборанту — ${form.defaultSharePercent}% с выполненного исследования. Зарплата — сумма этих долей.`,
                 )}{' '}
                 <Link to="/admin/payroll" className="font-semibold text-brand-600 hover:text-brand-800">
                   {tr('Ulush va oylik', 'Доля и зарплата')} →

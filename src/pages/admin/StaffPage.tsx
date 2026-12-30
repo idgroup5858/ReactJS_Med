@@ -9,7 +9,7 @@ import { Avatar, EmptyState, PageHeader, SearchInput } from '@/components/ui/mis
 import { Tabs } from '@/components/ui/Tabs'
 import { upsert } from '@/data/actions'
 import { useDb } from '@/data/db'
-import { consultPrice, referralPercents, referralRange, sharePercent } from '@/domain/clinic'
+import { consultPrice, referralPercents, referralRange, sharePercent, stayPercent } from '@/domain/clinic'
 import { fmtMoney, fmtPhone, norm } from '@/domain/format'
 import { roleLabel, ROLES } from '@/domain/labels'
 import type { Role, Staff } from '@/domain/types'
@@ -165,8 +165,11 @@ export default function StaffPage() {
                         {s.role === 'doctor' ? (
                           <>
                             <span className="font-medium text-slate-800">{pct}%</span>
-                            <span className="text-slate-500"> · {referralRange(db, referralPercents(db, s))}</span>
-                            <div className="text-[11px] text-slate-400">{tr("xizmat · yo'llanma", 'услуги · направл.')}</div>
+                            <span className="text-slate-500">
+                              {' '}
+                              · {referralRange(db, referralPercents(db, s))} · {stayPercent(db, s)}%
+                            </span>
+                            <div className="text-[11px] text-slate-400">{tr("xizmat · yo'llanma · palata", 'услуги · направл. · палата')}</div>
                           </>
                         ) : pct > 0 ? (
                           <>

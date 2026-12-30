@@ -10,7 +10,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { EmptyState, StatTile } from '@/components/ui/misc'
 import { useDb } from '@/data/db'
 import { categoryOrder } from '@/domain/categories'
-import { monthOf, monthRange, payrollMonth, referralPercents, referralRange, sharePercent, shareItems, sumParts } from '@/domain/clinic'
+import { monthOf, monthRange, payrollMonth, referralPercents, referralRange, sharePercent, shareItems, stayPercent, sumParts } from '@/domain/clinic'
 import { addDays, dateOf, diffDays, todayISO } from '@/domain/dates'
 import { fmtDate, fmtDateLong, fmtMoney, fmtSum } from '@/domain/format'
 import { categoryLabel, monthTitle, shareBasisLabel } from '@/domain/labels'
@@ -50,6 +50,7 @@ export default function MyEarningsPage() {
       items,
       parts,
       percent: row?.percent ?? sharePercent(db, me, month),
+      stayPercent: row?.stayPercent ?? stayPercent(db, me),
       referralPercents: row?.referralPercents ?? referralPercents(db, me),
       base: row?.base ?? parts.reduce((s, p) => s + p.base, 0),
       amount: row?.amount ?? parts.reduce((s, p) => s + p.amount, 0),
@@ -59,11 +60,14 @@ export default function MyEarningsPage() {
   }, [db, me, month, today, lang])
 
   const shown = new Set<ShareBasis>(basesForRole(me.role))
+  // palata foizi qo'yilmagan vrachga bo'sh karta ko'rinmaydi
+  if (!data.stayPercent) shown.delete('stay')
   for (const p of data.parts) if (p.count > 0) shown.add(p.basis)
   const isDefault = me.sharePercent == null
   const isDoctor = me.role === 'doctor'
   const refRange = referralRange(db, data.referralPercents)
   const refCats = categoryOrder(db, true)
+  const basisPercent = (b: ShareBasis) => (b === 'referral' ? refRange : `${b === 'stay' ? data.stayPercent : data.percent}%`)
   /** yopilgan oy yozuvidagi yo'llanma foizi (eski yozuvlarda — bitta foiz) */
   const recordRange = (r: PayrollRecord) => (r.referralPercents ? referralRange(db, r.referralPercents) : r.referralPercent != null ? `${r.referralPercent}%` : undefined)
 
@@ -91,6 +95,12 @@ export default function MyEarningsPage() {
                 <span>
                   {tr("Yo'llanma", 'Направление')}: <b className="text-white">{refRange}</b>
                   {!data.record && !me.referralPercents && <span className="text-white/60"> ({tr('standart', 'стандарт')})</span>}
+                </span>
+              )}
+              {shown.has('stay') && (
+                <span>
+                  {tr('Palata', 'Палата')}: <b className="text-white">{data.stayPercent}%</b>
+                  {!data.record && me.stayPercent == null && <span className="text-white/60"> ({tr('standart', 'стандарт')})</span>}
                 </span>
               )}
               <span>
@@ -140,7 +150,7 @@ export default function MyEarningsPage() {
               key={p.basis}
               label={shareBasisLabel(tr, p.basis)}
               value={<Money n={p.amount} />}
-              hint={`${p.basis === 'referral' ? refRange : `${data.percent}%`} · ${p.count} ${tr('ta', 'шт.')} · ${tr('tushum', 'выручка')} ${fmtMoney(p.base)}`}
+              hint={`${basisPercent(p.basis)} · ${p.count} ${tr('ta', 'шт.')} · ${tr('tushum', 'выручка')} ${fmtMoney(p.base)}`}
               icon={BASIS_ICON[p.basis]}
               accent={BASIS_ACCENT[p.basis]}
             />

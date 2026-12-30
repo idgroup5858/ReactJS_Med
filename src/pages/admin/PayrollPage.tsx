@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
 import { Avatar, EmptyState, PageHeader, StatTile } from '@/components/ui/misc'
-import { closePayroll, reopenPayroll, setPayrollPaid, setReferralPercents, setSharePercent } from '@/data/actions'
+import { closePayroll, reopenPayroll, setPayrollPaid, setReferralPercents, setSharePercent, setStayPercent } from '@/data/actions'
 import { useDb } from '@/data/db'
 import {
   categoryReferralPercent,
@@ -49,12 +49,12 @@ import { Money } from './shared/Money'
 import { parsePercentDraft, toPercentDraft, type PercentDraft } from './shared/percentDraft'
 import { ReferralPercentsGrid } from './shared/ReferralPercentsGrid'
 
-/** Xizmat ulushi foizi — ochiq oyda tahrirlanadi (blur / Enter). `fallback` — standartga qaytganda. */
-function PercentCell({ staff, percent, frozen, fallback }: { staff: Staff | undefined; percent: number; frozen: boolean; fallback: number }) {
+/** Xizmat yoki palata ulushi foizi — ochiq oyda tahrirlanadi (blur / Enter). `fallback` — standartga qaytganda. */
+function PercentCell({ kind, staff, percent, frozen, fallback }: { kind: 'share' | 'stay'; staff: Staff | undefined; percent: number; frozen: boolean; fallback: number }) {
   const tr = useTr()
   const [draft, setDraft] = useState(String(percent))
   const [busy, run] = useBusy()
-  const label = tr('xizmat', 'услуги')
+  const label = kind === 'stay' ? tr('palata', 'палата') : tr('xizmat', 'услуги')
   if (frozen || !staff)
     return (
       <span className="inline-flex items-center gap-1 font-semibold text-slate-800 tabular-nums" title={tr('Oy yopilgan — foiz muzlatilgan', 'Месяц закрыт — процент зафиксирован')}>
@@ -62,11 +62,11 @@ function PercentCell({ staff, percent, frozen, fallback }: { staff: Staff | unde
         {percent}% <span className="text-[11px] font-normal text-slate-400">{label}</span>
       </span>
     )
-  const isDefault = staff.sharePercent == null
+  const isDefault = (kind === 'stay' ? staff.stayPercent : staff.sharePercent) == null
   /** Serverga yuborish (undefined — standartga qaytarish). Xato bo'lsa — oyna, maydonda saqlangan foiz qoladi. */
   const send = (value: number | undefined, onDone: () => void) =>
     void run(async () => {
-      await setSharePercent(staff.id, value)
+      await (kind === 'stay' ? setStayPercent : setSharePercent)(staff.id, value)
       onDone()
     }).then((ok) => {
       if (!ok) setDraft(String(percent))
@@ -277,6 +277,7 @@ export default function PayrollPage() {
         tr('Lavozim', 'Должность'),
         tr('Xizmat %', 'Услуги %'),
         tr("Yo'llanma %", 'Направл. %'),
+        tr('Palata %', 'Палата %'),
         ...SHARE_BASES.map((b) => shareBasisLabel(tr, b)),
         tr('Tushum (asos)', 'Выручка (база)'),
         tr('Oylik', 'Зарплата'),
@@ -289,6 +290,7 @@ export default function PayrollPage() {
           s ? roleLabel(tr, s.role) : '',
           r.percent,
           s?.role === 'doctor' ? referralRange(db, r.referralPercents) : '',
+          s?.role === 'doctor' ? r.stayPercent : '',
           ...SHARE_BASES.map((b) => r.parts.find((p) => p.basis === b)?.amount ?? 0),
           r.base,
           r.amount,
@@ -368,7 +370,7 @@ export default function PayrollPage() {
                   <th>{tr('Foiz', 'Процент')}</th>
                   {SHARE_BASES.map((b) => (
                     <th key={b} className="text-right">
-                      {b === 'stay' ? tr('Statsionar', 'Стационар') : b === 'performed' ? tr('Bajargan', 'Выполнено') : shareBasisLabel(tr, b)}
+                      {b === 'stay' ? tr('Palata', 'Палата') : b === 'performed' ? tr('Bajargan', 'Выполнено') : shareBasisLabel(tr, b)}
                     </th>
                   ))}
                   <th className="text-right">{tr('Tushum', 'Выручка')}</th>
@@ -394,6 +396,7 @@ export default function PayrollPage() {
                       <td>
                         <div className="space-y-1">
                           <PercentCell
+                            kind="share"
                             key={`${r.staffId}.share.${r.percent}.${month}`}
                             staff={s}
                             percent={r.percent}
@@ -401,6 +404,16 @@ export default function PayrollPage() {
                             fallback={s && SHARE_ROLES.includes(s.role) ? db.settings.defaultSharePercent : 0}
                           />
                           {s?.role === 'doctor' && <ReferralCell staff={s} percents={r.referralPercents} frozen={!!r.record} onEdit={() => setReferralFor(s)} />}
+                          {s?.role === 'doctor' && (
+                            <PercentCell
+                              kind="stay"
+                              key={`${r.staffId}.stay.${r.stayPercent}.${month}`}
+                              staff={s}
+                              percent={r.stayPercent}
+                              frozen={!!r.record}
+                              fallback={db.settings.defaultStayPercent ?? 0}
+                            />
+                          )}
                         </div>
                       </td>
                       {SHARE_BASES.map((b) => {
@@ -503,7 +516,10 @@ export default function PayrollPage() {
             )}
           </p>
           <p>
-            <b className="text-slate-800">{shareBasisLabel(tr, 'stay')}:</b> {tr("palata to'lovidan — davolovchi vrachga.", 'с оплаты палаты — лечащему врачу.')}
+            <b className="text-slate-800">{shareBasisLabel(tr, 'stay')}:</b> {tr(
+              "palata narxi × yotgan kunlar — bemorni yotqizgan vrachga, uning palata foizi bilan. Bemor chiqib, hisobi kassada yopilgan kuni yoziladi.",
+              'цена палаты × дни — врачу, который положил пациента, по его проценту за палату. Начисляется в день, когда счёт после выписки закрыт в кассе.',
+            )}
           </p>
           <p>
             <b className="text-slate-800">{shareBasisLabel(tr, 'performed')}:</b>{' '}
@@ -512,8 +528,8 @@ export default function PayrollPage() {
           <p>
             <b className="text-slate-800">{tr('Foiz:', 'Процент:')}</b>{' '}
             {tr(
-              `xizmat (qabul, statsionar, bajargan) — standart ${db.settings.defaultSharePercent}%, yo'llanma — har bir toifaga o'z foizi (standart ${referralRange(db, standardReferralPercents(db))}, Sozlamalar); har bir vrachga alohida o'zgartirish mumkin. Oy yopilganda foizlar va summa muzlatiladi.`,
-              `услуги (приём, стационар, выполнение) — стандарт ${db.settings.defaultSharePercent}%, направление — свой процент у каждой категории (стандарт ${referralRange(db, standardReferralPercents(db))}, Настройки); для каждого врача можно задать свои. При закрытии месяца проценты и сумма фиксируются.`,
+              `xizmat (qabul, bajargan) — standart ${db.settings.defaultSharePercent}%, palata — standart ${db.settings.defaultStayPercent ?? 0}%, yo'llanma — har bir toifaga o'z foizi (standart ${referralRange(db, standardReferralPercents(db))}, Sozlamalar); har bir vrachga alohida o'zgartirish mumkin. Oy yopilganda foizlar va summa muzlatiladi.`,
+              `услуги (приём, выполнение) — стандарт ${db.settings.defaultSharePercent}%, палата — стандарт ${db.settings.defaultStayPercent ?? 0}%, направление — свой процент у каждой категории (стандарт ${referralRange(db, standardReferralPercents(db))}, Настройки); для каждого врача можно задать свои. При закрытии месяца проценты и сумма фиксируются.`,
             )}
           </p>
         </div>
@@ -525,7 +541,7 @@ export default function PayrollPage() {
         size="xl"
         icon={HandCoins}
         title={detail ? `${staffOf(detail.staffId)?.fullName ?? ''} — ${monthTitle(tr, month)}` : ''}
-        subtitle={detail ? `${detail.percent}%${staffOf(detail.staffId)?.role === 'doctor' ? ` · ${tr("yo'llanma", 'направл.')} ${referralRange(db, detail.referralPercents)}` : ''} · ${tr('tushum', 'выручка')} ${fmtMoney(detail.base)} · ${tr('ulush', 'доля')} ${fmtMoney(detail.amount)}` : undefined}
+        subtitle={detail ? `${detail.percent}%${staffOf(detail.staffId)?.role === 'doctor' ? ` · ${tr("yo'llanma", 'направл.')} ${referralRange(db, detail.referralPercents)} · ${tr('palata', 'палата')} ${detail.stayPercent}%` : ''} · ${tr('tushum', 'выручка')} ${fmtMoney(detail.base)} · ${tr('ulush', 'доля')} ${fmtMoney(detail.amount)}` : undefined}
         footer={
           detail && (
             <>
